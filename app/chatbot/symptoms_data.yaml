@@ -1,0 +1,13 @@
+symptoms:
+  - id: bleeding
+    keywords: ["bleeding", "blood", "hemorrhage", "haemorrhage"]
+    severity_hint: "Any unexplained bleeding should be assessed urgently."
+  - id: lump
+    keywords: ["lump", "mass", "nodule", "swelling", "bump"]
+    severity_hint: "A new lump warrants clinical review."
+  - id: pain
+    keywords: ["pain","ache","hurt","sharp","dull"]
+    severity_hint: "Severe or worsening pain may be concerning."
+  - id: fatigue
+    keywords: ["fatigue","tired","exhausted","weak"]
+    severity_hint: "New or progressive fatigue may need evaluation."
