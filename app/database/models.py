@@ -36,6 +36,15 @@ def fetch_answers(session_id: str):
     conn.close()
     return res
 
+def get_session_owner(session_id: str) -> str:
+    """Retourne le user_id propriétaire de la session, ou None si la session n'existe pas."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT user_id FROM sessions WHERE session_id = ?", (session_id,))
+    row = cur.fetchone()
+    conn.close()
+    return row[0] if row else None
+
 def delete_session(session_id: str):
     conn = get_connection()
     cur = conn.cursor()
