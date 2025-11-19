@@ -1,0 +1,35 @@
+# Environnement virtuel
+venv/
+.env
+*.env
+
+# Fichiers Python compilés
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Base de données locale
+*.sqlite3
+*.db
+
+# Cache et logs
+*.log
+*.tmp
+
+# Dossiers temporaires
+tmp/
+build/
+dist/
+*.egg-info/
+
+# VSCode / IDE
+.vscode/
+.idea/
+
+# Frontend temporaire
+app/frontend/placeholder/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
