@@ -11,6 +11,9 @@ import 'package:intl/intl.dart';
 import 'simple_chatbot.dart';
 import 'package:marquee/marquee.dart';
 import 'ReminderScreen.dart';
+import '../chatbot/screens/chat_screen.dart';
+import '../chatbot/widgets/chat_fab.dart';
+import '../chatbot/widgets/chat_welcome_modal.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -65,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       ActivityScreen(onBack: () => setState(() => _currentIndex = 0)),
-      const SimpleChatbot(),
+      const ChatScreen(),
       const ProfileScreen(),
     ];
 
