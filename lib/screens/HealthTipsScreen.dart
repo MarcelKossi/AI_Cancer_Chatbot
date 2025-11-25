@@ -17,7 +17,7 @@ class _HealthTipsScreenState extends State<HealthTipsScreen> {
   int? _age;
   List<Map<String, dynamic>> _tips = [];
   int _currentTip = 0;
-  Set<int> _expanded = {};
+  final Set<int> _expanded = {};
 
   @override
   void initState() {

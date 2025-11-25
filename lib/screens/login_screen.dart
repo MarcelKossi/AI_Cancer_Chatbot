@@ -75,15 +75,14 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<String?> _resolveToEmail(String identifier) async {
     if (_isEmail(identifier)) return identifier;
 
-    // lookup username
-    final snap = await FirebaseFirestore.instance
-        .collection('users')
-        .where('username', isEqualTo: identifier)
-        .limit(1)
+    final normalizedIdentifier = identifier.toLowerCase();
+    final doc = await FirebaseFirestore.instance
+        .collection('usernames')
+        .doc(normalizedIdentifier)
         .get();
 
-    if (snap.docs.isEmpty) return null;
-    return snap.docs.first.data()['email'];
+    if (!doc.exists) return null;
+    return doc.data()?['email'];
   }
 
   // -------------------------------------------------------

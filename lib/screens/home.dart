@@ -8,7 +8,6 @@ import 'CancerAnalysisReports.dart';
 import 'activity_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
-import 'simple_chatbot.dart';
 import 'package:marquee/marquee.dart';
 import 'ReminderScreen.dart';
 import '../chatbot/screens/chat_screen.dart';
@@ -67,14 +66,27 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-      ActivityScreen(onBack: () => setState(() => _currentIndex = 0)),
-      const ChatScreen(),
+      ActivityScreen(onBack: () => setState(() => _currentIndex = 0)), // Index 1
+      _auth.currentUser != null // Index 2
+          ? const ChatScreen()
+          : const Scaffold(
+              body: Center(
+                child: Text("Please log in to use the Chatbot."),
+              ),
+            ),
       const ProfileScreen(),
     ];
+
+    final displayName = userName.split(" ").first;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5FAFA),
       body: pages[_currentIndex],
+      floatingActionButton: _currentIndex != 2 // Hide FAB on Chatbot tab
+          ? ChatFAB.withBadgeListener(
+              onPressed: () => _showChatWelcomeModal(displayName),
+            )
+          : null,
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         selectedItemColor: Colors.teal,
@@ -99,6 +111,25 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble), label: "Chatbot"),
           BottomNavigationBarItem(icon: Icon(Icons.person), label: "Profile"),
         ],
+      ),
+    );
+  }
+
+  /// Show welcome modal and handle navigation to Chatbot tab.
+  void _showChatWelcomeModal(String displayName) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => ChatWelcomeModal(
+        userName: displayName,
+        onStartAssessment: () {
+          Navigator.pop(context); // Close modal
+          setState(() => _currentIndex = 2); // Navigate to Chatbot
+        },
       ),
     );
   }

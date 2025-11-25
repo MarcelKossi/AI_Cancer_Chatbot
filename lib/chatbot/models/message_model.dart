@@ -21,11 +21,23 @@ class MessageModel {
 
   factory MessageModel.fromDoc(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+
+    // Handle both 'timestamp' and 'createdAt' fields for backward compatibility
+    Timestamp? timestamp;
+    if (data['timestamp'] != null) {
+      timestamp = data['timestamp'] as Timestamp;
+    } else if (data['createdAt'] != null) {
+      timestamp = data['createdAt'] as Timestamp;
+    }
+
+    // Default to current time if neither field exists
+    final dateTime = timestamp?.toDate() ?? DateTime.now();
+
     return MessageModel(
       id: doc.id,
       content: data['content'] ?? '',
       isUser: data['isUser'] ?? false,
-      timestamp: (data['timestamp'] as Timestamp).toDate(),
+      timestamp: dateTime,
     );
   }
 }

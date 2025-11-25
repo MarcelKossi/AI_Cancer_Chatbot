@@ -71,7 +71,7 @@ class ChatFAB extends StatelessWidget {
     return StreamBuilder<int>(
       stream: _unreadMessageCount(firestore, auth),
       builder: (context, snapshot) {
-        final hasUnread = snapshot.data ?? 0 > 0;
+        final hasUnread = (snapshot.data ?? 0) > 0;
         return ChatFAB(
           onPressed: onPressed,
           showBadge: hasUnread,

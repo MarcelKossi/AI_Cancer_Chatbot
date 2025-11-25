@@ -97,7 +97,7 @@ class ChatWelcomeModal extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.teal.withOpacity(0.3),
+                    color: Colors.teal.withValues(alpha: 0.3),
                     blurRadius: 12,
                     offset: Offset(0, 4),
                   ),
@@ -113,7 +113,7 @@ class ChatWelcomeModal extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.sparkles,
+                          Icons.auto_awesome,
                           color: Colors.white,
                           size: 20,
                         ),

@@ -14,8 +14,15 @@ class AiService {
   final FirebaseAuth _auth;
   String? _sessionId;
 
-  /// If [baseUrl] is empty, the service will fall back to a local canned response.
-  AiService({required this.baseUrl, FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance {
+  /// When [baseUrl] is null or empty we fall back to the default (emulator host).
+  /// This keeps backwards compatibility with older callers that relied on the hardcoded URL.
+  AiService({String? baseUrl, FirebaseAuth? auth})
+      : baseUrl = (baseUrl ?? const String.fromEnvironment(
+                'CHATBOT_BASE_URL',
+                defaultValue: 'http://10.0.2.2:8000',
+              ))
+            .trim(),
+        _auth = auth ?? FirebaseAuth.instance {
     _sessionId = const Uuid().v4();
   }
 
@@ -23,7 +30,7 @@ class AiService {
   ///
   /// Backend endpoint: POST /chatbot/message
   /// Returns prediction result with risk_label and risk_score.
-  Future<String> getResponse(String userMessage) async {
+  Future<String> sendMessage(String userMessage) async {
     if (baseUrl.isEmpty) return _fallbackResponse(userMessage);
 
     try {
@@ -57,7 +64,7 @@ class AiService {
           final riskScore = prediction['risk_score'] as num?;
           final scoring = data['scoring'] as Map<String, dynamic>?;
           final matched = scoring?['matched'] as List?;
-          
+
           // Build friendly response
           String reply = 'Analysis complete. ';
           if (matched != null && matched.isNotEmpty) {
@@ -66,7 +73,7 @@ class AiService {
           if (riskLabel != null) {
             reply += 'Risk level: $riskLabel';
             if (riskScore != null) {
-              reply += ' (score: ${(riskScore as num).toStringAsFixed(2)})';
+              reply += ' (score: ${(riskScore).toStringAsFixed(2)})';
             }
             reply += '. Please consult a healthcare professional for accurate diagnosis.';
           }
@@ -90,6 +97,9 @@ class AiService {
     if (lower.contains('risk') || lower.contains('chance')) {
       return 'For risk estimation, please use the Cancer Analysis tool in the app — I can guide you through symptoms and lifestyle questions.';
     }
-    return 'AI: I received "${userMessage}". (This is a placeholder response — integrate a backend to produce medical advice.)';
+    return 'AI: I received "$userMessage". (This is a placeholder response — integrate a backend to produce medical advice.)';
   }
+
+  /// Backwards compatibility with older code that expects `getResponse`.
+  Future<String> getResponse(String userMessage) => sendMessage(userMessage);
 }

@@ -20,7 +20,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   String? _country;
   Position? _position;
   String? _selectedNumber;
-  stt.SpeechToText _speech = stt.SpeechToText();
+  final stt.SpeechToText _speech = stt.SpeechToText();
   bool _listening = false;
   String _lastWords = '';
 
@@ -173,7 +173,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
             const Text("Other Numbers:", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
 
-            ...((emergencyNumbers[_country] ?? emergencyNumbers['DEFAULT']!) as List<String>)
+            ...((emergencyNumbers[_country] ?? emergencyNumbers['DEFAULT']!))
                 .map((n) => _numTile("Emergency", n)),
 
             const SizedBox(height: 16),

@@ -118,10 +118,7 @@ def extract_symptoms_from_answers(formatted_answers: List[Dict[str, Any]]) -> Li
 
 
 def compute_risk_scores_from_symptoms(symptom_ids: List[str]) -> Dict[str, Any]:
-    """Compute normalized risk scores per cancer based on matched symptom ids.
 
-    Returns mapping cancer_id -> { score: float, label: str, matched: [symptom ids] }
-    """
     data = load_symptoms_data()
     cancers = data.get("cancers", {})
     symptom_defs = data.get("symptoms", {})

@@ -40,7 +40,7 @@ class _CancerAnalysisReportsState extends State<CancerAnalysisReports> {
           .get();
 
       setState(() {
-        predictions = snapshot.docs.map((doc) => doc.data() as Map<String, dynamic>).toList();
+        predictions = snapshot.docs.map((doc) => doc.data()).toList();
       });
     } catch (e) {
       debugPrint('Error fetching predictions: $e');

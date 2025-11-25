@@ -13,7 +13,7 @@ GitHub Actions:              Webhook déclenché
 - Build frontend             ↓
 - Test frontend              Ton backend reçoit signal
 - Créer artifact             ↓
-      ↓                      Git pull automatique
+      ↓                      Git pull automatique()
 Upload artifact              ↓
       ↓                      App redémarrée
 Notifier Webhook             ↓

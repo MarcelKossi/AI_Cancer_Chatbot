@@ -23,3 +23,5 @@ numpy==1.26.4
 httpx==0.27.0
 pytest==8.3.2
 pytest-asyncio==0.23.7
+
+# Rate limiting (using simple in-memory implementation)

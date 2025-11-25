@@ -126,7 +126,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             const SizedBox(height: 16),
 
             DropdownButtonFormField<String>(
-              value: selectedActivity,
+              initialValue: selectedActivity,
               decoration: _input("Choose Activity"),
               items: metValues.keys
                   .map((a) => DropdownMenuItem(value: a, child: Text(a)))

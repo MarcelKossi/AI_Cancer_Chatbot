@@ -69,18 +69,18 @@ class _SignupScreenState extends State<SignupScreen> {
     _ageController.text = age.toString();
   }
 
-  Future<bool> _isUsernameUnique(String username) async {
-    final snap = await FirebaseFirestore.instance
-        .collection('users')
-        .where('username', isEqualTo: username)
-        .limit(1)
+  Future<bool> _isUsernameUnique(String normalizedUsername) async {
+    final doc = await FirebaseFirestore.instance
+        .collection('usernames')
+        .doc(normalizedUsername)
         .get();
-    return snap.docs.isEmpty;
+    return !doc.exists;
   }
 
   Future<void> _signup() async {
     final fullName = _fullNameController.text.trim();
     final username = _usernameController.text.trim();
+    final normalizedUsername = username.toLowerCase();
     final dob = _selectedDate;
     final age = _ageController.text.trim();
     final email = _emailController.text.trim();
@@ -134,7 +134,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
     try {
       // Check username uniqueness
-      final unique = await _isUsernameUnique(username);
+      final unique = await _isUsernameUnique(normalizedUsername);
       if (!unique) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Username already taken. Please choose another.")),
@@ -156,15 +156,34 @@ class _SignupScreenState extends State<SignupScreen> {
         await user.sendEmailVerification();
 
         // Save user profile including username
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'uid': user.uid,
-          'username': username,
-          'fullName': fullName,
-          'dateOfBirth': dob.toIso8601String(),
-          'age': int.tryParse(age) ?? 0,
-          'email': email,
-          'phone': '$_selectedCountryCode $phone',
-          'createdAt': FieldValue.serverTimestamp(),
+        final firestore = FirebaseFirestore.instance;
+        final userDoc = firestore.collection('users').doc(user.uid);
+        final usernameDoc = firestore.collection('usernames').doc(normalizedUsername);
+
+        await firestore.runTransaction((txn) async {
+          final usernameSnapshot = await txn.get(usernameDoc);
+          if (usernameSnapshot.exists) {
+            throw Exception("Username already taken. Please choose another.");
+          }
+
+          txn.set(userDoc, {
+            'uid': user.uid,
+            'username': username,
+            'usernameLowercase': normalizedUsername,
+            'fullName': fullName,
+            'dateOfBirth': dob.toIso8601String(),
+            'age': int.tryParse(age) ?? 0,
+            'email': email,
+            'phone': '$_selectedCountryCode $phone',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+
+          txn.set(usernameDoc, {
+            'uid': user.uid,
+            'username': username,
+            'email': email,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
         });
 
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -255,7 +274,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 Expanded(
                   flex: 3,
                   child: DropdownButtonFormField<String>(
-                    value: _countryData.entries
+                    initialValue: _countryData.entries
                         .firstWhere((e) => e.value['code'] == _selectedCountryCode)
                         .key,
                     decoration: InputDecoration(

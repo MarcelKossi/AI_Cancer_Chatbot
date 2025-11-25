@@ -233,7 +233,7 @@ class _CancerAnalysisScreenFormState extends State<CancerAnalysisScreenForm> {
               // 3. Biopsy Result (Dropdown)
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'Previous Biopsy Result'),
-                value: biopsyResult,
+                initialValue: biopsyResult,
                 items: [
                   const DropdownMenuItem<String>(
                     value: null,
@@ -244,7 +244,7 @@ class _CancerAnalysisScreenFormState extends State<CancerAnalysisScreenForm> {
                       value: value,
                       child: Text(value),
                     );
-                  }).toList(),
+                  }),
                 ],
                 onChanged: (String? newValue) {
                   setState(() {
