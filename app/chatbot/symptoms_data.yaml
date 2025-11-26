@@ -1,6 +1,6 @@
 meta:
-  version: 1.0
-  last_updated: 2025-11-07
+  version: 1.1
+  last_updated: 2025-11-26
   source_references:
     - name: "NHS"
       url: "https://www.nhs.uk/conditions/"
@@ -9,14 +9,14 @@ meta:
     - name: "WHO"
       url: "https://www.who.int/"
 
-# ==========================================================
-# UNIFIED DICTIONARY-BASED SYMPTOM DEFINITIONS
-# Compatible with logic.py → data["symptoms"].items()
-# ==========================================================
-
+# ===========================================================
+# FULL SYMPTOM DICTIONARY (Cancer symptoms + general symptoms)
+# ===========================================================
 symptoms:
 
-  # --- Breast cancer symptoms ---
+  # ---------------------------------------------------------
+  # BREAST CANCER SYMPTOMS
+  # ---------------------------------------------------------
   breast_lump:
     id: breast_lump
     name: "Breast lump or thickening"
@@ -33,7 +33,7 @@ symptoms:
     name: "Nipple discharge"
     synonyms:
       - "nipple fluid"
-      - "bloody nipple discharge"
+      - "bloody discharge from nipple"
       - "serous nipple discharge"
     weight: 0.7
     urgency: false
@@ -63,7 +63,7 @@ symptoms:
     synonyms:
       - "red breast"
       - "scaly nipple"
-      - "eczema on breast"
+      - "eczema-like change on breast"
     weight: 0.6
     urgency: false
 
@@ -78,30 +78,32 @@ symptoms:
 
   axillary_lymphadenopathy:
     id: axillary_lymphadenopathy
-    name: "Swollen lymph nodes (armpit)"
+    name: "Enlarged lymph nodes in armpit"
     synonyms:
-      - "swollen gland underarm"
       - "enlarged lymph node"
+      - "swollen gland underarm"
     weight: 0.75
     urgency: false
 
   breast_ulceration:
     id: breast_ulceration
-    name: "Breast ulcer or open wound"
+    name: "Breast ulceration / open wound"
     synonyms:
       - "breast ulcer"
-      - "open wound on breast"
+      - "sore on breast"
     weight: 0.9
     urgency: true
 
-  # --- Lung cancer symptoms ---
+  # ---------------------------------------------------------
+  # LUNG CANCER SYMPTOMS
+  # ---------------------------------------------------------
   persistent_cough:
     id: persistent_cough
     name: "Persistent cough"
     synonyms:
       - "long cough"
       - "chronic cough"
-      - "coughing for weeks"
+      - "cough more than two weeks"
     weight: 0.75
     urgency: false
 
@@ -110,8 +112,8 @@ symptoms:
     name: "Coughing up blood"
     synonyms:
       - "blood in sputum"
-      - "bloody cough"
       - "coughing blood"
+      - "rust colored sputum"
     weight: 1.0
     urgency: true
 
@@ -135,7 +137,7 @@ symptoms:
 
   hoarseness:
     id: hoarseness
-    name: "Hoarse voice / voice change"
+    name: "Hoarse voice"
     synonyms:
       - "voice change"
       - "hoarse voice"
@@ -146,14 +148,14 @@ symptoms:
     id: recurrent_respiratory_infections
     name: "Recurrent respiratory infections"
     synonyms:
-      - "repeated pneumonia"
       - "repeated bronchitis"
+      - "recurrent pneumonia"
     weight: 0.45
     urgency: false
 
   facial_neck_vein_swelling:
     id: facial_neck_vein_swelling
-    name: "Swelling of face or neck veins"
+    name: "Swelling of face / neck veins"
     synonyms:
       - "superior vena cava syndrome"
     weight: 0.95
@@ -164,28 +166,28 @@ symptoms:
     name: "Unexplained weight loss"
     synonyms:
       - "weight loss without trying"
-      - "losing weight unexpectedly"
     weight: 0.4
     urgency: false
 
-  # --- Prostate cancer symptoms ---
+  # ---------------------------------------------------------
+  # PROSTATE CANCER SYMPTOMS
+  # ---------------------------------------------------------
   difficulty_urinating:
     id: difficulty_urinating
     name: "Difficulty urinating"
     synonyms:
-      - "weak urine stream"
+      - "weak urine flow"
       - "hesitancy"
-      - "difficulty peeing"
+      - "trouble urinating"
     weight: 0.6
     urgency: false
 
   urinary_frequency_nocturia:
     id: urinary_frequency_nocturia
-    name: "Frequent urination"
+    name: "Frequent urination at night"
     synonyms:
-      - "urinating often"
       - "nocturia"
-      - "peeing frequently at night"
+      - "urinating often"
     weight: 0.5
     urgency: false
 
@@ -201,7 +203,7 @@ symptoms:
 
   pelvic_pain_discomfort:
     id: pelvic_pain_discomfort
-    name: "Pelvic discomfort or pain"
+    name: "Pelvic pain"
     synonyms:
       - "pelvic pain"
       - "lower abdominal pain"
@@ -220,70 +222,64 @@ symptoms:
     id: bone_pain_advanced
     name: "Bone pain (advanced)"
     synonyms:
-      - "bone pain"
-      - "skeletal pain"
       - "back pain"
+      - "skeletal pain"
     weight: 0.9
     urgency: true
 
-
-  # ======================================================
-  # MERGED OLD-SYSTEM SYMPTOMS (converted to dictionary)
-  # ======================================================
-
-  bleeding:
-    id: bleeding
-    name: "Bleeding"
+  # ==========================================================
+  # GENERAL SYMPTOMS (Low weight, optional, generic)
+  # ==========================================================
+  general_bleeding:
+    id: general_bleeding
+    name: "General bleeding"
     synonyms:
       - "bleeding"
       - "blood"
       - "hemorrhage"
       - "haemorrhage"
-    weight: 0.8
-    urgency: true
-
-  lump:
-    id: lump
-    name: "Lump or swelling"
-    synonyms:
-      - "lump"
-      - "mass"
-      - "nodule"
-      - "swelling"
-      - "bump"
-    weight: 0.6
+    weight: 0.05
     urgency: false
 
-  pain:
-    id: pain
+  general_lump:
+    id: general_lump
+    name: "General lump or swelling"
+    synonyms:
+      - "lump"
+      - "swelling"
+      - "bump"
+      - "nodule"
+    weight: 0.05
+    urgency: false
+
+  general_pain:
+    id: general_pain
     name: "General pain"
     synonyms:
       - "pain"
       - "ache"
       - "hurt"
-      - "sharp"
-      - "dull"
-    weight: 0.4
+      - "sharp pain"
+      - "dull pain"
+    weight: 0.05
     urgency: false
 
-  fatigue:
-    id: fatigue
-    name: "Fatigue"
+  general_fatigue:
+    id: general_fatigue
+    name: "General fatigue"
     synonyms:
       - "fatigue"
       - "tired"
       - "exhausted"
       - "weak"
-    weight: 0.35
+    weight: 0.05
     urgency: false
 
 
-# ==========================================================
-# CANCER MAPPINGS
-# ==========================================================
-
+# ===========================================================
+# Cancer mappings stay unchanged
+# ===========================================================
 cancers:
-
   breast_cancer:
     id: breast_cancer
     name: "Breast Cancer"
