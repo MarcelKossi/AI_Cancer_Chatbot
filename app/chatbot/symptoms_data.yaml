@@ -9,8 +9,14 @@ meta:
     - name: "WHO"
       url: "https://www.who.int/"
 
-# Canonical symptom definitions. Each symptom can be referenced by id from a cancer entry.
+# ==========================================================
+# UNIFIED DICTIONARY-BASED SYMPTOM DEFINITIONS
+# Compatible with logic.py → data["symptoms"].items()
+# ==========================================================
+
 symptoms:
+
+  # --- Breast cancer symptoms ---
   breast_lump:
     id: breast_lump
     name: "Breast lump or thickening"
@@ -21,21 +27,20 @@ symptoms:
       - "axillary lump"
     weight: 0.95
     urgency: false
-    note: "High predictive value; requires clinical examination and imaging."
 
   nipple_discharge:
     id: nipple_discharge
     name: "Nipple discharge"
     synonyms:
       - "nipple fluid"
-      - "bloody discharge from nipple"
+      - "bloody nipple discharge"
       - "serous nipple discharge"
     weight: 0.7
     urgency: false
 
   skin_dimpling_puckering:
     id: skin_dimpling_puckering
-    name: "Skin dimpling / puckering"
+    name: "Skin dimpling or puckering"
     synonyms:
       - "skin dimpling"
       - "puckering"
@@ -54,11 +59,11 @@ symptoms:
 
   breast_skin_redness_scaling:
     id: breast_skin_redness_scaling
-    name: "Redness or scaling of nipple/breast skin"
+    name: "Redness or scaling of breast skin"
     synonyms:
       - "red breast"
       - "scaly nipple"
-      - "eczema-like change on breast"
+      - "eczema on breast"
     weight: 0.6
     urgency: false
 
@@ -73,28 +78,30 @@ symptoms:
 
   axillary_lymphadenopathy:
     id: axillary_lymphadenopathy
-    name: "Enlarged lymph nodes in the armpit"
+    name: "Swollen lymph nodes (armpit)"
     synonyms:
-      - "enlarged lymph node"
       - "swollen gland underarm"
+      - "enlarged lymph node"
     weight: 0.75
     urgency: false
 
   breast_ulceration:
     id: breast_ulceration
-    name: "Ulceration or open wound on breast"
+    name: "Breast ulcer or open wound"
     synonyms:
       - "breast ulcer"
-      - "sore on breast"
+      - "open wound on breast"
     weight: 0.9
     urgency: true
 
+  # --- Lung cancer symptoms ---
   persistent_cough:
     id: persistent_cough
-    name: "Persistent cough (>2 weeks)"
+    name: "Persistent cough"
     synonyms:
       - "long cough"
       - "chronic cough"
+      - "coughing for weeks"
     weight: 0.75
     urgency: false
 
@@ -103,8 +110,8 @@ symptoms:
     name: "Coughing up blood"
     synonyms:
       - "blood in sputum"
+      - "bloody cough"
       - "coughing blood"
-      - "rust colored sputum"
     weight: 1.0
     urgency: true
 
@@ -128,7 +135,7 @@ symptoms:
 
   hoarseness:
     id: hoarseness
-    name: "Hoarseness / voice change"
+    name: "Hoarse voice / voice change"
     synonyms:
       - "voice change"
       - "hoarse voice"
@@ -139,14 +146,14 @@ symptoms:
     id: recurrent_respiratory_infections
     name: "Recurrent respiratory infections"
     synonyms:
+      - "repeated pneumonia"
       - "repeated bronchitis"
-      - "recurrent pneumonia"
     weight: 0.45
     urgency: false
 
   facial_neck_vein_swelling:
     id: facial_neck_vein_swelling
-    name: "Swelling of face/neck veins"
+    name: "Swelling of face or neck veins"
     synonyms:
       - "superior vena cava syndrome"
     weight: 0.95
@@ -157,24 +164,28 @@ symptoms:
     name: "Unexplained weight loss"
     synonyms:
       - "weight loss without trying"
+      - "losing weight unexpectedly"
     weight: 0.4
     urgency: false
 
+  # --- Prostate cancer symptoms ---
   difficulty_urinating:
     id: difficulty_urinating
-    name: "Difficulty urinating / weak stream"
+    name: "Difficulty urinating"
     synonyms:
-      - "weak urine flow"
+      - "weak urine stream"
       - "hesitancy"
+      - "difficulty peeing"
     weight: 0.6
     urgency: false
 
   urinary_frequency_nocturia:
     id: urinary_frequency_nocturia
-    name: "Frequent urination, especially at night"
+    name: "Frequent urination"
     synonyms:
-      - "nocturia"
       - "urinating often"
+      - "nocturia"
+      - "peeing frequently at night"
     weight: 0.5
     urgency: false
 
@@ -207,22 +218,75 @@ symptoms:
 
   bone_pain_advanced:
     id: bone_pain_advanced
-    name: "Bone pain (advanced disease)"
+    name: "Bone pain (advanced)"
     synonyms:
-      - "back pain"
+      - "bone pain"
       - "skeletal pain"
+      - "back pain"
     weight: 0.9
     urgency: true
 
-# Mapping of cancers to canonical symptom ids; compact references to the symptoms above.
+
+  # ======================================================
+  # MERGED OLD-SYSTEM SYMPTOMS (converted to dictionary)
+  # ======================================================
+
+  bleeding:
+    id: bleeding
+    name: "Bleeding"
+    synonyms:
+      - "bleeding"
+      - "blood"
+      - "hemorrhage"
+      - "haemorrhage"
+    weight: 0.8
+    urgency: true
+
+  lump:
+    id: lump
+    name: "Lump or swelling"
+    synonyms:
+      - "lump"
+      - "mass"
+      - "nodule"
+      - "swelling"
+      - "bump"
+    weight: 0.6
+    urgency: false
+
+  pain:
+    id: pain
+    name: "General pain"
+    synonyms:
+      - "pain"
+      - "ache"
+      - "hurt"
+      - "sharp"
+      - "dull"
+    weight: 0.4
+    urgency: false
+
+  fatigue:
+    id: fatigue
+    name: "Fatigue"
+    synonyms:
+      - "fatigue"
+      - "tired"
+      - "exhausted"
+      - "weak"
+    weight: 0.35
+    urgency: false
+
+
+# ==========================================================
+# CANCER MAPPINGS
+# ==========================================================
+
 cancers:
+
   breast_cancer:
     id: breast_cancer
     name: "Breast Cancer"
-    description: >
-      Breast cancer develops from the cells of the breast, most commonly from the
-      inner lining of the milk ducts or the lobules that supply the ducts with milk.
-      It can affect both women and men, though it is far more common in women.
     symptoms:
       - breast_lump
       - axillary_lymphadenopathy
@@ -232,25 +296,10 @@ cancers:
       - breast_pain_tenderness
       - nipple_inversion_new
       - breast_ulceration
-    risk_factors:
-      - family history of breast cancer
-      - inherited BRCA1 or BRCA2 mutations
-      - early menstruation or late menopause
-      - obesity and sedentary lifestyle
-      - alcohol consumption
-      - hormone replacement therapy
-    advice: >
-      If you notice any persistent lump, pain, or discharge, consult a gynecologist
-      or oncologist for a clinical breast exam, mammogram, or ultrasound. Early
-      detection significantly improves survival rates.
 
   lung_cancer:
     id: lung_cancer
     name: "Lung Cancer"
-    description: >
-      Lung cancer originates in the lungs, often in the cells lining the air passages.
-      It is the leading cause of cancer deaths worldwide and is primarily linked to smoking,
-      although non-smokers can also develop lung cancer due to genetic or environmental causes.
     symptoms:
       - persistent_cough
       - hemoptysis
@@ -260,23 +309,10 @@ cancers:
       - recurrent_respiratory_infections
       - unexplained_weight_loss
       - facial_neck_vein_swelling
-    risk_factors:
-      - tobacco smoking and second-hand smoke
-      - exposure to asbestos, radon gas, or air pollution
-      - family history of lung cancer
-      - prior radiation therapy to the chest
-    advice: >
-      If you have a chronic cough or shortness of breath, especially with a history of smoking,
-      seek a chest X-ray or CT scan. Quitting smoking and regular screening for high-risk individuals
-      can reduce mortality.
 
   prostate_cancer:
     id: prostate_cancer
     name: "Prostate Cancer"
-    description: >
-      Prostate cancer develops in the prostate gland, a small gland that produces seminal fluid.
-      It is one of the most common cancers in men, usually growing slowly but can be aggressive
-      in certain forms.
     symptoms:
       - difficulty_urinating
       - urinary_frequency_nocturia
@@ -285,26 +321,3 @@ cancers:
       - erectile_dysfunction
       - bone_pain_advanced
       - unexplained_weight_loss
-    risk_factors:
-      - age above 50
-      - family history of prostate cancer
-      - African or Caribbean ancestry
-      - high-fat diet or obesity
-      - low physical activity
-    advice: >
-      If you experience urinary issues or pelvic discomfort, consult a urologist for PSA testing
-      or prostate examination. Regular screening after age 50 (or earlier for high-risk men)
-      is key for early detection and better prognosis.
-symptoms:
-  - id: bleeding
-    keywords: ["bleeding", "blood", "hemorrhage", "haemorrhage"]
-    severity_hint: "Any unexplained bleeding should be assessed urgently."
-  - id: lump
-    keywords: ["lump", "mass", "nodule", "swelling", "bump"]
-    severity_hint: "A new lump warrants clinical review."
-  - id: pain
-    keywords: ["pain","ache","hurt","sharp","dull"]
-    severity_hint: "Severe or worsening pain may be concerning."
-  - id: fatigue
-    keywords: ["fatigue","tired","exhausted","weak"]
-    severity_hint: "New or progressive fatigue may need evaluation."

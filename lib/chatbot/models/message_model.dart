@@ -1,3 +1,4 @@
+// lib/chatbot/models/message_model.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class MessageModel {
@@ -14,24 +15,23 @@ class MessageModel {
   });
 
   Map<String, dynamic> toMap() => {
-        'content': content,
-        'isUser': isUser,
-        'timestamp': Timestamp.fromDate(timestamp),
-      };
+    'content': content,
+    'isUser': isUser,
+    'timestamp': Timestamp.fromDate(timestamp),
+  };
 
   factory MessageModel.fromDoc(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
 
-    // Handle both 'timestamp' and 'createdAt' fields for backward compatibility
-    Timestamp? timestamp;
-    if (data['timestamp'] != null) {
-      timestamp = data['timestamp'] as Timestamp;
-    } else if (data['createdAt'] != null) {
-      timestamp = data['createdAt'] as Timestamp;
+    // Support both timestamp and createdAt for backwards compatibility:
+    Timestamp? ts;
+    if (data['timestamp'] != null && data['timestamp'] is Timestamp) {
+      ts = data['timestamp'] as Timestamp;
+    } else if (data['createdAt'] != null && data['createdAt'] is Timestamp) {
+      ts = data['createdAt'] as Timestamp;
     }
 
-    // Default to current time if neither field exists
-    final dateTime = timestamp?.toDate() ?? DateTime.now();
+    final dateTime = ts?.toDate() ?? DateTime.now();
 
     return MessageModel(
       id: doc.id,

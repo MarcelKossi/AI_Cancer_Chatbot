@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../chatbot/screens/chat_list_screen.dart';
 import 'profile_screen.dart';
 import 'HealthTipsScreen.dart';
 import 'EmergencyScreen.dart';
@@ -67,13 +68,13 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       ActivityScreen(onBack: () => setState(() => _currentIndex = 0)), // Index 1
-      _auth.currentUser != null // Index 2
-          ? const ChatScreen()
+      _auth.currentUser != null
+          ? const ChatListScreen()        // OPEN CHAT LIST
           : const Scaffold(
-              body: Center(
-                child: Text("Please log in to use the Chatbot."),
-              ),
-            ),
+        body: Center(
+          child: Text("Please log in to use the Chatbot."),
+        ),
+      ),
       const ProfileScreen(),
     ];
 
@@ -457,83 +458,116 @@ class LastPredictionCard extends StatelessWidget {
         .snapshots();
 
     return StreamBuilder(
-        stream: stream,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return _msg(
-                "Loading...", "Fetching prediction...", Colors.blueGrey,
-                loading: true);
-          }
+      stream: stream,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return _msg(
+              "Loading...", "Fetching prediction...", Colors.blueGrey,
+              loading: true);
+        }
 
-          if (snapshot.data!.docs.isEmpty) {
-            return _msg("No Predictions",
-                "You have not made any prediction yet.", Colors.grey);
-          }
+        if (snapshot.data!.docs.isEmpty) {
+          return _msg("No Predictions",
+              "You have not made any prediction yet.", Colors.grey);
+        }
 
-          final doc = snapshot.data!.docs.first.data() as Map;
-          final result = doc['result'] ?? "Unknown";
-          final date = (doc['createdAt'] as Timestamp?)?.toDate() ??
-              DateTime.now();
+        // Get the latest prediction doc
+        final Map<String, dynamic> doc =
+        snapshot.data!.docs.first.data() as Map<String, dynamic>;
 
-          Color c = Colors.green;
-          String risk = "Low Risk";
+        final pred = doc["prediction"] ?? {}; // chatbot prediction map
+        final DateTime date =
+            (doc["createdAt"] as Timestamp?)?.toDate() ?? DateTime.now();
 
-          if (result.toString().toLowerCase().contains("high")) {
-            c = Colors.red;
-            risk = "High Risk";
-          } else if (result.toString().toLowerCase().contains("moderate")) {
-            c = Colors.orange;
-            risk = "Moderate Risk";
-          }
+        // ---- Extract fields safely ----
+        final String riskLabel =
+        (pred["risk_label"] ?? pred["riskLabel"] ?? "Unknown").toString();
 
-          return Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border(
-                left: BorderSide(width: 6, color: c),
-              ),
-              boxShadow: [
-                BoxShadow(
-                    color: Colors.black26.withOpacity(0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, 3))
-              ],
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.analytics, color: c, size: 32),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text("Last Prediction",
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 16)),
-                      const SizedBox(height: 4),
-                      Text(risk,
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: c)),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Checked on: ${DateFormat.yMMMd().format(date)}",
-                        style: TextStyle(
-                            fontSize: 13, color: Colors.grey.shade700),
-                      )
-                    ],
-                  ),
+        final double score = (pred["risk_score"] is num)
+            ? (pred["risk_score"] * 100)
+            : double.tryParse(pred["risk_score"]?.toString() ?? "0") ?? 0;
+
+        final String cancerType =
+            pred["cancerType"]?.toString().replaceAll("_", " ").toUpperCase() ??
+                "N/A";
+
+        // ---- Color mapping ----
+        Color riskColor = Colors.green;
+        if (riskLabel.toLowerCase().contains("high")) {
+          riskColor = Colors.redAccent;
+        } else if (riskLabel.toLowerCase().contains("med")) {
+          riskColor = Colors.orange;
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border(left: BorderSide(width: 6, color: riskColor)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 6,
+                offset: const Offset(0, 3),
+              )
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.monitor_heart, color: riskColor, size: 38),
+              const SizedBox(width: 12),
+
+              // Text section
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      "Last Prediction",
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 4),
+
+                    Text(
+                      "$riskLabel Risk",
+                      style: TextStyle(
+                          color: riskColor,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+
+                    Text(
+                      "Confidence: ${score.toStringAsFixed(1)}%",
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    const SizedBox(height: 3),
+
+                    Text(
+                      "Cancer Type: $cancerType",
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 6),
+
+                    Text(
+                      "Checked on: ${DateFormat.yMMMd().format(date)}",
+                      style: TextStyle(
+                          fontSize: 13, color: Colors.grey.shade700),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        });
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
-  Widget _msg(String title, String msg, Color c, {bool loading = false}) {
+    Widget _msg(String title, String msg, Color c, {bool loading = false}) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
