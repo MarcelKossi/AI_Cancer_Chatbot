@@ -452,7 +452,7 @@ class LastPredictionCard extends StatelessWidget {
 
     final stream = FirebaseFirestore.instance
         .collection('predictions')
-        .where('uid', isEqualTo: user.uid)
+        .where('userId', isEqualTo: user.uid)
         .orderBy('createdAt', descending: true)
         .limit(1)
         .snapshots();
@@ -470,7 +470,6 @@ class LastPredictionCard extends StatelessWidget {
           return _msg("No Predictions",
               "You have not made any prediction yet.", Colors.grey);
         }
-
         // Get the latest prediction doc
         final Map<String, dynamic> doc =
         snapshot.data!.docs.first.data() as Map<String, dynamic>;
