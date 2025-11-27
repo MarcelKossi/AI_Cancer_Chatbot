@@ -5,6 +5,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:hive/hive.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class ActivityScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -14,7 +15,9 @@ class ActivityScreen extends StatefulWidget {
   State<ActivityScreen> createState() => _ActivityScreenState();
 }
 
-class _ActivityScreenState extends State<ActivityScreen> {
+class _ActivityScreenState extends State<ActivityScreen>
+    with WidgetsBindingObserver {
+
   final TextEditingController weightController = TextEditingController();
   final TextEditingController heightController = TextEditingController();
 
@@ -23,7 +26,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
   bool isTracking = false;
   bool stepSupported = true;
+
   DateTime? startTime;
+  Timer? uiTimer;
+  int elapsedSeconds = 0;
 
   int stepsStart = -1;
   int stepsEnd = 0;
@@ -45,33 +51,36 @@ class _ActivityScreenState extends State<ActivityScreen> {
     "Gym Workout": 7.0,
   };
 
-  //──────────── PERMISSION HANDLING ────────────
-  Future<bool> _requestActivityPermission() async {
+  //──────────────── PERMISSION ────────────────
+  Future<bool> _requestPermission() async {
     final status = await Permission.activityRecognition.request();
     return status.isGranted;
   }
 
-  //──────────── START TRACKING ────────────
+  //──────────────── START ────────────────
   Future<void> _startTracking() async {
     if (weightController.text.isEmpty) {
-      _showSnack("Enter weight first");
+      _showSnack("Enter weight");
       return;
     }
 
-    bool granted = await _requestActivityPermission();
-    if (!granted) {
-      _showSnack("Activity permission required for step counting");
+    if (!await _requestPermission()) {
+      _showSnack("Activity permission required");
       return;
     }
 
-    // Always start NEW session
+    // Prevent screen sleep
+    await WakelockPlus.enable();
+
     startTime = DateTime.now();
-    motionScore = 0;
+    elapsedSeconds = 0;
     stepsStart = -1;
     stepsEnd = 0;
+    motionScore = 0;
     analysisData = null;
     stepSupported = true;
 
+    // STEP SENSOR
     stepSub = Pedometer.stepCountStream.listen(
           (event) {
         if (stepsStart == -1) stepsStart = event.steps;
@@ -82,202 +91,183 @@ class _ActivityScreenState extends State<ActivityScreen> {
       },
     );
 
+    // MOTION
     accelSub = accelerometerEvents.listen((event) {
-      final magnitude =
-      sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
-      motionScore += magnitude;
+      final m = sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
+      motionScore += m;
+    });
+
+    // UI TIMER
+    uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => elapsedSeconds++);
     });
 
     setState(() => isTracking = true);
   }
 
-  //──────────── STOP TRACKING ────────────
+  //──────────────── STOP ────────────────
   void _stopTracking() {
     accelSub?.cancel();
     stepSub?.cancel();
+    uiTimer?.cancel();
 
-    final duration = DateTime.now().difference(startTime!).inMinutes;
+    // Allow screen sleep
+    WakelockPlus.disable();
+
+    final int duration = elapsedSeconds;
     final steps = stepsEnd - (stepsStart < 0 ? stepsEnd : stepsStart);
 
-    // Walking & Running auto analyze
-    if (selectedActivity == "Walking" || selectedActivity == "Running") {
-      _performAnalysis(duration, steps);
+    // Auto analyze for walking/running
+    if (selectedActivity != "Gym Workout") {
+      _analyze(duration, steps);
     }
 
     setState(() => isTracking = false);
   }
 
-  //──────────── ANALYSIS ────────────
-  void _performAnalysis(int duration, int steps) {
-    if (duration < 1) {
-      _showSnack("Track activity for at least 1 minute");
+  //──────────────── ANALYSIS ────────────────
+  void _analyze(int seconds, int steps) {
+    if (seconds < 10) {
+      _showSnack("Track at least 10 seconds");
       return;
     }
 
-    final double weight = double.parse(weightController.text);
-    final double? height = double.tryParse(heightController.text);
+    double weight = double.parse(weightController.text);
+    double? height = double.tryParse(heightController.text);
 
-    final met = metValues[selectedActivity] ?? 4;
-    final calories = (met * 3.5 * weight / 200) * duration;
+    double met = metValues[selectedActivity] ?? 4;
+    double minutes = seconds / 60;
+    double calories = (met * 3.5 * weight / 200) * minutes;
 
     double? bmi;
     if (height != null && height > 0) {
       bmi = weight / pow(height / 100, 2);
     }
 
-    _saveResult(selectedActivity, calories, duration, bmi, steps);
+    _save(selectedActivity, calories, seconds, bmi, steps);
 
     setState(() {
       analysisData = {
         "Activity": selectedActivity,
-        "Duration": "$duration min",
+        "Time": _formatTime(seconds),
         "Steps": stepSupported ? steps : "Not supported",
-        "Calories Burned": "${calories.toStringAsFixed(1)} kcal",
-        "BMI": bmi?.toStringAsFixed(1) ?? "N/A",
+        "Calories": "${calories.toStringAsFixed(2)} kcal",
+        "BMI": bmi?.toStringAsFixed(1) ?? "N/A"
       };
     });
   }
 
-  //──────────── SAVE ────────────
-  void _saveResult(
-      String activity, double calories, int duration, double? bmi, int steps) {
+  //──────────────── SAVE ────────────────
+  void _save(String activity, double calories, int seconds,
+      double? bmi, int steps) {
     Hive.box("activity_reports").add({
       "activity": activity,
       "calories": calories,
-      "duration": duration,
-      "bmi": bmi,
+      "seconds": seconds,
       "steps": steps,
-      "timestamp": DateTime.now().toIso8601String()
+      "bmi": bmi,
+      "time": DateTime.now().toIso8601String()
     });
   }
 
-  void _showSnack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  String _formatTime(int s) {
+    int m = s ~/ 60;
+    int sec = s % 60;
+    return "${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}";
   }
 
-  InputDecoration _input(String label) {
-    return InputDecoration(
-      labelText: label,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      focusedBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: Colors.teal.shade400, width: 2),
-        borderRadius: BorderRadius.circular(10),
-      ),
-    );
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
   }
+
+  InputDecoration _input(String label) => InputDecoration(
+    labelText: label,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+  );
 
   @override
   void dispose() {
     accelSub?.cancel();
     stepSub?.cancel();
+    uiTimer?.cancel();
     weightController.dispose();
     heightController.dispose();
+    WakelockPlus.disable();
     super.dispose();
   }
 
-  //──────────── UI ────────────
+  //──────────────── UI ────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5FAFA),
-      appBar: AppBar(
-        title: const Text("Activity Tracker"),
-        backgroundColor: Colors.teal,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: widget.onBack ?? () => Navigator.pop(context),
-        ),
-      ),
+      appBar: AppBar(title: const Text("Activity Tracker"), backgroundColor: Colors.teal),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
+        child: Column(children: [
 
-            DropdownButtonFormField<String>(
-              value: selectedActivity,
-              decoration: _input("Select Activity"),
-              items: activities
-                  .map(
-                    (a) => DropdownMenuItem(value: a, child: Text(a)),
-              )
-                  .toList(),
-              onChanged: isTracking ? null : (val) {
-                setState(() => selectedActivity = val!);
-              },
+          DropdownButtonFormField(
+            value: selectedActivity,
+            items: activities
+                .map((a) => DropdownMenuItem(value: a, child: Text(a)))
+                .toList(),
+            onChanged: isTracking ? null : (v) => setState(() => selectedActivity = v!),
+            decoration: _input("Activity"),
+          ),
+
+          const SizedBox(height: 10),
+
+          TextField(
+            controller: weightController,
+            enabled: !isTracking,
+            keyboardType: TextInputType.number,
+            decoration: _input("Weight (kg)"),
+          ),
+
+          const SizedBox(height: 10),
+
+          TextField(
+            controller: heightController,
+            enabled: !isTracking,
+            keyboardType: TextInputType.number,
+            decoration: _input("Height (cm)"),
+          ),
+
+          const SizedBox(height: 20),
+
+          Text(
+            _formatTime(elapsedSeconds),
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          ),
+
+          const SizedBox(height: 16),
+
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isTracking ? Colors.red : Colors.teal,
+              minimumSize: const Size(200, 55),
             ),
-            const SizedBox(height: 12),
+            onPressed: () => isTracking ? _stopTracking() : _startTracking(),
+            child: Text(isTracking ? "STOP" : "START"),
+          ),
 
-            TextField(
-              controller: weightController,
-              enabled: !isTracking,
-              keyboardType: TextInputType.number,
-              decoration: _input("Weight (kg)"),
-            ),
-            const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-            TextField(
-              controller: heightController,
-              enabled: !isTracking,
-              keyboardType: TextInputType.number,
-              decoration: _input("Height (cm)"),
-            ),
-            const SizedBox(height: 20),
-
-            GestureDetector(
-              onTap: () => isTracking ? _stopTracking() : _startTracking(),
-              child: Container(
-                height: 56,
-                width: 240,
-                decoration: BoxDecoration(
-                  color: isTracking ? Colors.red : Colors.teal,
-                  borderRadius: BorderRadius.circular(40),
-                ),
-                child: Center(
-                  child: Text(
-                    isTracking ? "STOP" : "START",
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
+          if (selectedActivity == "Gym Workout" && !isTracking)
+            ElevatedButton(
+              onPressed: () => _analyze(elapsedSeconds,
+                  stepsEnd - (stepsStart < 0 ? stepsEnd : stepsStart)),
+              child: const Text("ANALYZE GYM SESSION"),
             ),
 
-            const SizedBox(height: 12),
+          const SizedBox(height: 30),
 
-            // Gym manual analyze
-            if (selectedActivity == "Gym Workout" && !isTracking)
-              ElevatedButton(
-                onPressed: () {
-                  final duration =
-                      DateTime.now().difference(startTime!).inMinutes;
-                  final steps =
-                      stepsEnd - (stepsStart < 0 ? stepsEnd : stepsStart);
-                  _performAnalysis(duration, steps);
-                },
-                child: const Text("ANALYZE GYM SESSION"),
-              ),
-
-            const SizedBox(height: 30),
-
-            if (analysisData != null) ...[
-              const Text("Results",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              ...analysisData!.entries.map(
-                    (e) => Card(
-                  child: ListTile(
-                    leading:
-                    const Icon(Icons.fitness_center, color: Colors.teal),
-                    title: Text(e.key,
-                        style:
-                        const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(e.value.toString()),
-                  ),
-                ),
-              ),
-            ]
-          ],
-        ),
+          if (analysisData != null)
+            ...analysisData!.entries.map((e) => ListTile(
+              title: Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(e.value.toString()),
+            )),
+        ]),
       ),
     );
   }
