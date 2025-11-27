@@ -200,7 +200,7 @@ class HomePageContent extends StatelessWidget {
         title: SizedBox(
           height: 26,
           child: Marquee(
-            text: "AI-based cancer recurrence prediction",
+            text: "AI-based cancer recurrence prediction ",
             style: const TextStyle(
                 color: Colors.teal, fontWeight: FontWeight.bold),
           ),
@@ -434,15 +434,32 @@ class HomePageContent extends StatelessWidget {
 // ---------------------------------------------------------------
 //                Last Prediction Card (Updated)
 // ---------------------------------------------------------------
-
-class LastPredictionCard extends StatelessWidget {
+class LastPredictionCard extends StatefulWidget {
   const LastPredictionCard({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+  State<LastPredictionCard> createState() => _LastPredictionCardState();
+}
 
-    if (user == null) {
+class _LastPredictionCardState extends State<LastPredictionCard> {
+  Stream<QuerySnapshot>? _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _stream = FirebaseFirestore.instance
+          .collection('predictions')
+          .where('userId', isEqualTo: user.uid)
+      // ⚠️ no orderBy here – avoids composite index
+          .snapshots();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_stream == null) {
       return _msg(
         "Not Logged In",
         "Please sign in to view predictions.",
@@ -450,35 +467,56 @@ class LastPredictionCard extends StatelessWidget {
       );
     }
 
-    final stream = FirebaseFirestore.instance
-        .collection('predictions')
-        .where('userId', isEqualTo: user.uid)
-        .orderBy('createdAt', descending: true)
-        .limit(1)
-        .snapshots();
-
-    return StreamBuilder(
-      stream: stream,
+    return StreamBuilder<QuerySnapshot>(
+      stream: _stream,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) {
+        // LOADING
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return _msg(
-              "Loading...", "Fetching prediction...", Colors.blueGrey,
-              loading: true);
+            "Loading...",
+            "Fetching prediction...",
+            Colors.blueGrey,
+            loading: true,
+          );
         }
 
-        if (snapshot.data!.docs.isEmpty) {
-          return _msg("No Predictions",
-              "You have not made any prediction yet.", Colors.grey);
+        // ERROR
+        if (snapshot.hasError) {
+          return _msg(
+            "Error",
+            snapshot.error.toString(),
+            Colors.redAccent,
+          );
         }
-        // Get the latest prediction doc
+
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return _msg(
+            "No Predictions",
+            "You have not made any prediction yet.",
+            Colors.grey,
+          );
+        }
+
+        // ✅ Sort docs by createdAt DESC on client
+        final docs = [...snapshot.data!.docs];
+
+        docs.sort((a, b) {
+          final ta =
+              (a['createdAt'] as Timestamp?)?.toDate() ??
+                  DateTime.fromMillisecondsSinceEpoch(0);
+          final tb =
+              (b['createdAt'] as Timestamp?)?.toDate() ??
+                  DateTime.fromMillisecondsSinceEpoch(0);
+          return tb.compareTo(ta); // newest first
+        });
+
         final Map<String, dynamic> doc =
-        snapshot.data!.docs.first.data() as Map<String, dynamic>;
+        docs.first.data() as Map<String, dynamic>;
 
-        final pred = doc["prediction"] ?? {}; // chatbot prediction map
+        final pred = doc["prediction"] ?? {};
         final DateTime date =
             (doc["createdAt"] as Timestamp?)?.toDate() ?? DateTime.now();
 
-        // ---- Extract fields safely ----
         final String riskLabel =
         (pred["risk_label"] ?? pred["riskLabel"] ?? "Unknown").toString();
 
@@ -490,7 +528,6 @@ class LastPredictionCard extends StatelessWidget {
             pred["cancerType"]?.toString().replaceAll("_", " ").toUpperCase() ??
                 "N/A";
 
-        // ---- Color mapping ----
         Color riskColor = Colors.green;
         if (riskLabel.toLowerCase().contains("high")) {
           riskColor = Colors.redAccent;
@@ -506,9 +543,9 @@ class LastPredictionCard extends StatelessWidget {
             border: Border(left: BorderSide(width: 6, color: riskColor)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black12,
-                blurRadius: 6,
-                offset: const Offset(0, 3),
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               )
             ],
           ),
@@ -516,45 +553,42 @@ class LastPredictionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.monitor_heart, color: riskColor, size: 38),
-              const SizedBox(width: 12),
-
-              // Text section
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       "Last Prediction",
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16),
+                      style:
+                      TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                     ),
-                    const SizedBox(height: 4),
-
+                    const SizedBox(height: 6),
                     Text(
                       "$riskLabel Risk",
                       style: TextStyle(
-                          color: riskColor,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold),
+                        color: riskColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 4),
-
                     Text(
                       "Confidence: ${score.toStringAsFixed(1)}%",
                       style: const TextStyle(fontSize: 14),
                     ),
                     const SizedBox(height: 3),
-
                     Text(
                       "Cancer Type: $cancerType",
                       style: const TextStyle(fontSize: 13),
                     ),
                     const SizedBox(height: 6),
-
                     Text(
                       "Checked on: ${DateFormat.yMMMd().format(date)}",
                       style: TextStyle(
-                          fontSize: 13, color: Colors.grey.shade700),
+                        fontSize: 13,
+                        color: Colors.grey.shade700,
+                      ),
                     ),
                   ],
                 ),
@@ -566,7 +600,7 @@ class LastPredictionCard extends StatelessWidget {
     );
   }
 
-    Widget _msg(String title, String msg, Color c, {bool loading = false}) {
+  Widget _msg(String title, String msg, Color c, {bool loading = false}) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -575,35 +609,38 @@ class LastPredictionCard extends StatelessWidget {
         border: Border(left: BorderSide(width: 6, color: c)),
         boxShadow: [
           BoxShadow(
-              color: Colors.black12.withOpacity(0.05),
-              blurRadius: 6,
-              offset: const Offset(0, 2))
+            color: Colors.black12.withOpacity(0.07),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          )
         ],
       ),
       child: Row(
         children: [
-          Icon(Icons.info, color: c, size: 28),
+          Icon(Icons.info_outline, color: c, size: 28),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style:
-                    TextStyle(color: c, fontWeight: FontWeight.bold)),
+                Text(
+                  title,
+                  style: TextStyle(color: c, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 4),
-                Text(msg,
-                    style:
-                    const TextStyle(color: Colors.grey, fontSize: 13)),
+                Text(
+                  msg,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
               ],
             ),
           ),
           if (loading)
-            SizedBox(
+            const SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(color: c, strokeWidth: 2),
-            )
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
         ],
       ),
     );
