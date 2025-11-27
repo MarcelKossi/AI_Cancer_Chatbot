@@ -9,12 +9,24 @@ import 'screens/signup_screen.dart';
 import 'screens/home.dart';
 import 'services/notification_service.dart';
 
+// ✅ ADD THESE:
+import 'package:hive_flutter/hive_flutter.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // ✅ Initialize Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // ✅ Initialize Hive (Local Storage for Activity Reports)
+  await Hive.initFlutter();
+  await Hive.openBox("activity_reports");
+
+  // ✅ Notifications
   await NotificationService.init();
+
   runApp(const HealthAdminApp());
 }
 

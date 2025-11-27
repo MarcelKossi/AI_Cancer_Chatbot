@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.9.2
+  sdk: '>=3.3.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -50,6 +50,10 @@ dependencies:
   flutter_secure_storage: ^9.0.0
   local_auth: ^2.1.7
   lottie: ^3.1.2
+  sensors_plus: ^3.0.2
+  pedometer: ^4.0.1
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
 flutter:
   uses-material-design: true
 
