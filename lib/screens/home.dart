@@ -444,6 +444,8 @@ class LastPredictionCard extends StatefulWidget {
 class _LastPredictionCardState extends State<LastPredictionCard> {
   Stream<QuerySnapshot>? _stream;
 
+  get latest => null;
+
   @override
   void initState() {
     super.initState();
@@ -524,9 +526,14 @@ class _LastPredictionCardState extends State<LastPredictionCard> {
             ? (pred["risk_score"] * 100)
             : double.tryParse(pred["risk_score"]?.toString() ?? "0") ?? 0;
 
-        final String cancerType =
-            pred["cancerType"]?.toString().replaceAll("_", " ").toUpperCase() ??
-                "N/A";
+        final cancerType =
+            pred['cancer_type'] ??
+                pred['cancerType'] ??
+                pred['cancer'] ??
+                latest['cancer_type'] ??
+                latest['cancerType'] ??
+                'N/A';
+
 
         Color riskColor = Colors.green;
         if (riskLabel.toLowerCase().contains("high")) {

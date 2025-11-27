@@ -436,7 +436,13 @@ class _CancerAnalysisReportsState extends State<CancerAnalysisReports> {
     final timeText = created != null ? '${created.month}/${created.day} ${created.hour.toString().padLeft(2,'0')}:${created.minute.toString().padLeft(2,'0')}' : 'Unknown';
 
     // cancerType/advice may not be present; attempt to read common keys
-    final cancerType = latest['cancerType'] ?? pred['cancerType'] ?? pred['cancer'] ?? 'N/A';
+    final cancerType =
+        pred['cancer_type'] ??
+            pred['cancerType'] ??
+            pred['cancer'] ??
+            latest['cancer_type'] ??
+            latest['cancerType'] ??
+            'N/A';
     final advice = latest['advice'] ?? pred['advice'] ?? pred['recommendation'] ?? 'Please consult your healthcare provider for a detailed diagnosis.';
 
     return Container(

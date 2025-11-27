@@ -142,7 +142,6 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
 
     chat_id = payload.get("session_id") or str(uuid.uuid4())
 
-    # Firestore client (emulator or production)
     try:
         initialize_firebase()
         db = get_firestore_db()
@@ -150,29 +149,24 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
         logger.exception("Failed to initialize Firestore: %s", e)
         raise HTTPException(status_code=500, detail="Failed to initialize Firestore")
 
-    # Ensure chat doc exists under users/{uid}/chats/{chatId}
     user_doc = db.collection("users").document(user_id)
     chat_doc_ref = user_doc.collection("chats").document(chat_id)
+
     try:
-        # create minimal chat doc if missing
         if not chat_doc_ref.get().exists:
             chat_doc_ref.set({
                 "title": f"Chat {chat_id[:8]}",
-                "createdAt": firestore.SERVER_TIMESTAMP,
+                "createdAt": firestore.SERVER_TIMESTAMP
             })
     except Exception:
-        # ignore minor race conditions
         pass
 
-    # Session state doc used to accumulate symptoms across messages
     session_state_ref = chat_doc_ref.collection("session").document("state")
 
-    # helpers (run synchronously inside run_in_threadpool where used)
+    # ---------- HELPERS ----------
     def _get_state() -> Dict[str, Any]:
         d = session_state_ref.get()
-        if not d.exists:
-            return {"symptoms": []}
-        return d.to_dict() or {"symptoms": []}
+        return d.to_dict() if d.exists else {"symptoms": []}
 
     def _append_symptoms(new_ids: List[str]) -> List[str]:
         st = _get_state()
@@ -183,205 +177,148 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
         return list(cur)
 
     def _clear_state():
-        try:
-            session_state_ref.delete()
-        except Exception:
-            # ignore if already deleted
-            pass
+        try: session_state_ref.delete()
+        except: pass
 
     def _save_bot_message(content: str) -> str:
-        msg_ref = chat_doc_ref.collection("messages").document()
-        msg_ref.set({
+        ref = chat_doc_ref.collection("messages").document()
+        ref.set({
             "content": content,
             "isUser": False,
-            "timestamp": firestore.SERVER_TIMESTAMP,
+            "timestamp": firestore.SERVER_TIMESTAMP
         })
-        return msg_ref.id
+        return ref.id
 
-    # Analyze this message for symptoms
-    try:
-        scoring = score_symptoms_from_text(text)
-        matched_ids = scoring.get("matched", []) or []
-    except Exception as e:
-        logger.exception("Scoring failed: %s", e)
-        scoring = {"matched": [], "scores": {}}
-        matched_ids = []
+    # ---------- SYMPTOM EXTRACTION ----------
+    scoring = score_symptoms_from_text(text)
+    matched_ids = scoring.get("matched", []) or []
 
-    # Detect greeting shortcuts
     greetings = {"hi", "hello", "hey", "good morning", "good afternoon", "good evening"}
     lower_text = text.lower().strip()
-    if any(lower_text.startswith(g) for g in greetings):
-        bot_reply = "Hello! How can I assist you today?"
-        bot_id = await run_in_threadpool(_save_bot_message, bot_reply)
-        return JSONResponse({"status": "greeting", "session_id": chat_id, "message": bot_reply, "ai_message_id": bot_id})
 
-    # Append detected to session symptoms
+    if any(lower_text.startswith(g) for g in greetings):
+        reply = "Hello! How can I assist you today?"
+        bot_id = await run_in_threadpool(_save_bot_message, reply)
+        return {"status": "greeting", "session_id": chat_id, "message": reply, "ai_message_id": bot_id}
+
     all_symptoms = await run_in_threadpool(_append_symptoms, matched_ids)
 
-    # Check finishing words
     finishing_words = {"no", "none", "nothing", "no more", "done", "finished", "that's all"}
     user_finished = lower_text in finishing_words
 
     if not user_finished:
-        bot_reply = "Alright, I’ve noted that. Do you have any other symptoms?"
-        bot_id = await run_in_threadpool(_save_bot_message, bot_reply)
-        return JSONResponse({
-            "status": "collecting",
-            "session_id": chat_id,
-            "symptoms": all_symptoms,
-            "message": bot_reply,
-            "ai_message_id": bot_id,
-        })
+        reply = "Alright, I’ve noted that. Do you have any other symptoms?"
+        bot_id = await run_in_threadpool(_save_bot_message, reply)
+        return {"status": "collecting", "session_id": chat_id, "symptoms": all_symptoms, "message": reply, "ai_message_id": bot_id}
 
-    # --------- User finished collection -> FINAL PREDICTION ----------
-    # If there were none accumulated but this message had matches, use them
+    # ---------- FINAL ANALYSIS ----------
     if not all_symptoms:
         all_symptoms = matched_ids
 
-    # Load human-readable symptom names for reply
-    try:
-        symptoms_data = load_symptoms_data()
-    except Exception:
-        symptoms_data = {"symptoms": {}}
+    symptoms_data = load_symptoms_data()
+    readable_names = [
+        symptoms_data.get("symptoms", {}).get(s, {}).get("name", s)
+        for s in all_symptoms
+    ]
 
-    readable_names = [symptoms_data.get("symptoms", {}).get(sid, {}).get("name", sid) for sid in all_symptoms]
+    # ---------- YAML ENGINE FIRST ----------
+    risk_map = compute_risk_scores_from_symptoms(all_symptoms)
+    best_score = 0.0
+    best_label = "Unknown"
+    cancer_type = "Unknown"
+    matched_for_best = []
+    used_engine = "yaml"
 
-    # First preference: compute via YAML engine
-    try:
-        risk_map = compute_risk_scores_from_symptoms(all_symptoms or [])
-        # choose best by highest score
-        if risk_map:
-            best_id = max(risk_map.keys(), key=lambda k: float(risk_map[k].get("score", 0.0)))
-            best = risk_map.get(best_id, {})
-            risk_score = float(best.get("score", 0.0))
-            risk_label = best.get("label", "Unknown")
-            cancer_type = best_id
-            matched_for_best = best.get("matched", [])
-            used_engine = "yaml"
-        else:
-            # no risk_map entries
-            risk_score = 0.0
-            risk_label = "Unknown"
-            cancer_type = "unknown"
-            matched_for_best = []
-            used_engine = "none"
-    except Exception as e:
-        logger.exception("YAML risk computation failed: %s", e)
-        risk_score = 0.0
-        risk_label = "Unknown"
-        cancer_type = "unknown"
-        matched_for_best = []
-        used_engine = "error"
+    for cid, info in risk_map.items():
+        sc = float(info.get("score", 0.0))
+        if sc > best_score:
+            best_score = sc
+            best_label = info.get("label", "Unknown")
+            cancer_type = cid
+            matched_for_best = info.get("matched", [])
 
-    # If YAML returned nothing useful (all zero) we can optionally try model/stub
-    try_model_fallback = (not any(risk_map.values())) if isinstance(risk_map, dict) else True
-    if used_engine in ("none", "error") or (isinstance(risk_score, float) and risk_score <= 0.0):
-        # try ML model fallback if available
+    # ---------- MODEL FALLBACK ----------
+    if best_score <= 0:
         try:
-            # Build feature vector from symptom scores (consistent ordering not critical for stub)
-            features = list(score_symptoms_from_text(" ".join(all_symptoms)).get("scores", {}).values())
+            features = list(scoring.get("scores", {}).values())
             if load_model():
                 model_pred = model_predict(features)
             else:
                 model_pred = predict_from_features(features)
-            # unify fields
+
             m_score = float(model_pred.get("risk_score", 0.0))
-            m_label = model_pred.get("risk_label", model_pred.get("label", "Unknown"))
-            if m_score > risk_score:
-                risk_score = m_score
-                risk_label = m_label
-                cancer_type = model_pred.get("cancer_type", cancer_type)
+            m_label = model_pred.get("risk_label", "Unknown")
+            m_cancer = model_pred.get("cancer_type")
+
+            if m_score > best_score:
+                best_score = m_score
+                best_label = m_label
+                cancer_type = m_cancer or cancer_type
                 matched_for_best = all_symptoms
                 used_engine = "model"
         except Exception:
-            # swallow model errors; keep YAML result
             pass
 
-    # Format percent
-    try:
-        if 0.0 <= risk_score <= 1.0:
-            risk_percent = round(risk_score * 100.0, 1)
-        else:
-            risk_percent = round(float(risk_score), 1)
-    except Exception:
-        risk_percent = 0.0
+    # ---------- GUARANTEE TYPE ----------
+    if isinstance(cancer_type, str):
+        cancer_type = cancer_type.replace("_", " ").title()
+    else:
+        cancer_type = "Unknown"
 
-    # Build user-facing reply text
-    # Example: Symptoms detected: X, Y. Estimated risk: Prostate Cancer → Risk level: High (83.3%).
-    pretty_cancer = (cancer_type.replace("_", " ").title()) if isinstance(cancer_type, str) else str(cancer_type)
-    ai_response_parts = []
-    if readable_names:
-        ai_response_parts.append(f"Symptoms detected: {', '.join(readable_names)}.")
-    ai_response_parts.append(f"Estimated cancer type: {pretty_cancer} → Risk level: {risk_label} ({risk_percent}%).")
-    ai_response_parts.append("Please consult a qualified healthcare professional for proper medical evaluation.")
-    ai_response_text = " ".join(ai_response_parts)
+    # ---------- FORMAT SCORE ----------
+    if 0 <= best_score <= 1:
+        risk_percent = round(best_score * 100, 1)
+    else:
+        risk_percent = round(best_score, 1)
 
-    # Save bot message
-    try:
-        bot_msg_id = await run_in_threadpool(_save_bot_message, ai_response_text)
-    except Exception:
-        bot_msg_id = None
+    # ---------- BUILD FINAL MESSAGE ----------
+    final_message = (
+        f"Symptoms detected: {', '.join(readable_names)}. "
+        f"Estimated cancer type: {cancer_type}. "
+        f"Risk level: {best_label} ({risk_percent}%). "
+        "Please consult a qualified healthcare professional."
+    )
 
-    # Persist prediction doc
-    def _write_prediction_doc():
-        ref = db.collection("predictions").document()
-        ref.set({
+    bot_msg_id = await run_in_threadpool(_save_bot_message, final_message)
+
+    # ---------- SAVE PREDICTION ----------
+    def _save_prediction():
+        d = db.collection("predictions").document()
+        d.set({
             "userId": user_id,
             "sessionId": chat_id,
             "symptoms": all_symptoms,
             "symptom_names": readable_names,
             "prediction": {
-                "risk_score": risk_score,
+                "risk_score": best_score,
                 "risk_percent": risk_percent,
-                "risk_label": risk_label,
+                "risk_label": best_label,
                 "cancer_type": cancer_type,
                 "engine": used_engine,
-                "matched": matched_for_best,
+                "matched": matched_for_best
             },
-            "scores": scoring.get("scores", {}) if isinstance(scoring, dict) else {},
-            "createdAt": firestore.SERVER_TIMESTAMP,
+            "scores": scoring.get("scores", {}),
+            "createdAt": firestore.SERVER_TIMESTAMP
         })
-        return ref.id
+        return d.id
 
-    try:
-        pred_id = await run_in_threadpool(_write_prediction_doc)
-    except Exception as e:
-        logger.exception("Failed to save prediction doc: %s", e)
-        pred_id = None
+    pred_id = await run_in_threadpool(_save_prediction)
+    await run_in_threadpool(_clear_state)
 
-    # Run rules engine to detect urgent red flags and optionally create alert
-    try:
-        action = analyze_message_with_rules([{"question_id": "free_text", "answer": text}])
-        if action and isinstance(action, str) and "emerg" in action.lower():
-            try:
-                await run_in_threadpool(create_alert, user_id, chat_id, action, f"Rule triggered: {action}")
-                logger.warning("Emergency alert created for user %s: %s", user_id, action)
-            except Exception as e:
-                logger.exception("Failed to create alert: %s", e)
-    except Exception as e:
-        logger.exception("Rule analysis failed: %s", e)
-
-    # Clear session accumulation
-    try:
-        await run_in_threadpool(_clear_state)
-    except Exception:
-        pass
-
-    return JSONResponse({
+    return {
         "status": "done",
         "session_id": chat_id,
-        "message": ai_response_text,
+        "message": final_message,
         "ai_message_id": bot_msg_id,
         "prediction_id": pred_id,
         "prediction": {
-            "risk_score": risk_score,
+            "risk_score": best_score,
             "risk_percent": risk_percent,
-            "risk_label": risk_label,
+            "risk_label": best_label,
             "cancer_type": cancer_type,
-            "engine": used_engine,
-        },
-    })
-
+            "engine": used_engine
+        }
+    }
 
 # ---------------------------
 # History, reset, helpers
