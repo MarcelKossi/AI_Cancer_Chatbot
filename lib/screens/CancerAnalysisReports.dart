@@ -143,11 +143,7 @@ class _CancerAnalysisReportsState extends State<CancerAnalysisReports> {
           },
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline),
-            onPressed: _openPredictionForm,
-            tooltip: 'New Assessment',
-          ),
+
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _fetchPredictions,
