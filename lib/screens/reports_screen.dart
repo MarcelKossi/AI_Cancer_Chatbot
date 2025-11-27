@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class ReportsScreen extends StatelessWidget {
   final VoidCallback onBack;
@@ -7,6 +8,8 @@ class ReportsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Box activityBox = Hive.box("activity_reports");
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5FAFA),
       appBar: AppBar(
@@ -17,66 +20,112 @@ class ReportsScreen extends StatelessWidget {
           onPressed: onBack,
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            "Your Health Reports 📊",
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.black87,
-            ),
-          ),
-          const SizedBox(height: 18),
+      body: ValueListenableBuilder(
+        valueListenable: activityBox.listenable(),
+        builder: (context, Box box, _) {
+          if (box.isEmpty) {
+            return const Center(
+              child: Text(
+                "No activity data yet.\nDo an activity to see reports.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
+              ),
+            );
+          }
 
-          _buildReportCard(
-            title: "Blood Test Report",
-            subtitle: "Last updated: Oct 30, 2025",
-          ),
-          _buildReportCard(
-            title: "Cancer Screening",
-            subtitle: "Status: Low Risk ✅",
-          ),
-          _buildReportCard(
-            title: "Heart Rate Analysis",
-            subtitle: "Stable range ❤️",
-          ),
-          _buildReportCard(
-            title: "BMI Report",
-            subtitle: "Normal range 🏃‍♂️",
-          ),
+          // Collect all records (each is a Map saved from ActivityScreen)
+          final List records = box.values.toList();
 
-          const SizedBox(height: 24),
+          // Latest record (last one added)
+          final Map latest = records.last as Map;
 
-          // Export Button
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text("Exporting reports to PDF...")),
-                );
-              },
-              icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
-              label: const Text("Export Reports"),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.teal,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+          final double? latestBmi =
+          latest["bmi"] != null ? latest["bmi"] as double : null;
+
+          final DateTime lastTime =
+              DateTime.tryParse(latest["time"] ?? "") ?? DateTime.now();
+
+          // Sum calories
+          double totalCalories = 0;
+          for (final r in records) {
+            final map = r as Map;
+            final num? cal = map["calories"] as num?;
+            if (cal != null) {
+              totalCalories += cal.toDouble();
+            }
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text(
+                "Your Health Reports 📊",
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
                 ),
               ),
-            ),
-          ),
-        ],
+              const SizedBox(height: 18),
+
+              // BMI Report
+              _buildReportCard(
+                title: "BMI Report",
+                subtitle: latestBmi == null
+                    ? "No BMI data yet"
+                    : _bmiLabel(latestBmi),
+              ),
+
+              // Activity count
+              _buildReportCard(
+                title: "Activity Sessions",
+                subtitle: "Total sessions: ${records.length}",
+              ),
+
+              // Total calories
+              _buildReportCard(
+                title: "Calories Burned",
+                subtitle:
+                "Total: ${totalCalories.toStringAsFixed(1)} kcal",
+              ),
+
+              // Last activity time
+              _buildReportCard(
+                title: "Last Activity",
+                subtitle: "Date: ${_formatDate(lastTime)}",
+              ),
+
+              const SizedBox(height: 24),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Export to PDF coming soon..."),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.picture_as_pdf, color: Colors.white),
+                  label: const Text("Export Reports"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.teal,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  // ---------------------------------------------------
-  //   Updated Report Card with teal-left accent strip
-  // ---------------------------------------------------
+  // ----------------- Card UI -----------------
 
   Widget _buildReportCard({
     required String title,
@@ -101,9 +150,8 @@ class ReportsScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.description, color: Colors.teal.shade600, size: 32),
+          Icon(Icons.analytics, color: Colors.teal.shade600, size: 32),
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,10 +175,24 @@ class ReportsScreen extends StatelessWidget {
               ],
             ),
           ),
-
           const Icon(Icons.chevron_right, color: Colors.grey),
         ],
       ),
     );
+  }
+
+  // ----------------- Helpers -----------------
+
+  String _bmiLabel(double bmi) {
+    if (bmi < 18.5) return "Underweight (${bmi.toStringAsFixed(1)})";
+    if (bmi < 25) return "Normal (${bmi.toStringAsFixed(1)}) ✅";
+    if (bmi < 30) return "Overweight (${bmi.toStringAsFixed(1)}) ⚠️";
+    return "Obese (${bmi.toStringAsFixed(1)}) ❌";
+  }
+
+  String _formatDate(DateTime dt) {
+    return "${dt.day.toString().padLeft(2, '0')}/"
+        "${dt.month.toString().padLeft(2, '0')}/"
+        "${dt.year}";
   }
 }
