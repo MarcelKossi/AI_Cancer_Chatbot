@@ -123,10 +123,10 @@ async def start(request: Request, ok: bool = Depends(require_firebase_auth)):
 async def message_endpoint(request: Request, ok: bool = Depends(require_firebase_auth)):
     """
     Accept user message and:
-      - accumulate symptom ids in users/{uid}/chats/{chatId}/session/state
-      - respond "noted..." until user signals finished (no/done/etc)
-      - on finished compute risk via YAML engine (preferred) or fallback to model/stub
-      - save bot reply to users/{uid}/chats/{chatId}/messages and a predictions doc
+      - collect symptoms across messages
+      - on finish compute risk via YAML or ML fallback
+      - write Firestore prediction
+      - return medical-safe response
     """
     check_rate_limit(request, "20/minute")
 
@@ -142,45 +142,46 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
 
     chat_id = payload.get("session_id") or str(uuid.uuid4())
 
+    # Firestore init
     try:
         initialize_firebase()
         db = get_firestore_db()
     except Exception as e:
-        logger.exception("Failed to initialize Firestore: %s", e)
-        raise HTTPException(status_code=500, detail="Failed to initialize Firestore")
+        logger.exception("Firestore init failed: %s", e)
+        raise HTTPException(status_code=500, detail="Firestore unavailable")
 
     user_doc = db.collection("users").document(user_id)
     chat_doc_ref = user_doc.collection("chats").document(chat_id)
 
-    try:
-        if not chat_doc_ref.get().exists:
-            chat_doc_ref.set({
-                "title": f"Chat {chat_id[:8]}",
-                "createdAt": firestore.SERVER_TIMESTAMP
-            })
-    except Exception:
-        pass
+    if not chat_doc_ref.get().exists:
+        chat_doc_ref.set({
+            "title": f"Chat {chat_id[:8]}",
+            "createdAt": firestore.SERVER_TIMESTAMP
+        })
 
     session_state_ref = chat_doc_ref.collection("session").document("state")
 
-    # ---------- HELPERS ----------
-    def _get_state() -> Dict[str, Any]:
+    # ---------------- HELPERS ----------------
+
+    def _get_state():
         d = session_state_ref.get()
         return d.to_dict() if d.exists else {"symptoms": []}
 
-    def _append_symptoms(new_ids: List[str]) -> List[str]:
+    def _append_symptoms(new_ids):
         st = _get_state()
-        cur = set(st.get("symptoms", []) or [])
+        cur = set(st.get("symptoms", []))
         for s in new_ids:
             cur.add(s)
         session_state_ref.set({"symptoms": list(cur)}, merge=True)
         return list(cur)
 
     def _clear_state():
-        try: session_state_ref.delete()
-        except: pass
+        try:
+            session_state_ref.delete()
+        except:
+            pass
 
-    def _save_bot_message(content: str) -> str:
+    def _save_bot_message(content: str):
         ref = chat_doc_ref.collection("messages").document()
         ref.set({
             "content": content,
@@ -189,7 +190,8 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
         })
         return ref.id
 
-    # ---------- SYMPTOM EXTRACTION ----------
+    # ---------------- SYMPTOM ANALYSIS ----------------
+
     scoring = score_symptoms_from_text(text)
     matched_ids = scoring.get("matched", []) or []
 
@@ -199,7 +201,7 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
     if any(lower_text.startswith(g) for g in greetings):
         reply = "Hello! How can I assist you today?"
         bot_id = await run_in_threadpool(_save_bot_message, reply)
-        return {"status": "greeting", "session_id": chat_id, "message": reply, "ai_message_id": bot_id}
+        return {"status": "greeting", "message": reply, "session_id": chat_id, "ai_message_id": bot_id}
 
     all_symptoms = await run_in_threadpool(_append_symptoms, matched_ids)
 
@@ -211,18 +213,19 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
         bot_id = await run_in_threadpool(_save_bot_message, reply)
         return {"status": "collecting", "session_id": chat_id, "symptoms": all_symptoms, "message": reply, "ai_message_id": bot_id}
 
-    # ---------- FINAL ANALYSIS ----------
+    # ---------------- FINAL DIAGNOSIS STAGE ----------------
+
     if not all_symptoms:
         all_symptoms = matched_ids
 
-    symptoms_data = load_symptoms_data()
+    data = load_symptoms_data()
     readable_names = [
-        symptoms_data.get("symptoms", {}).get(s, {}).get("name", s)
-        for s in all_symptoms
+        data.get("symptoms", {}).get(sid, {}).get("name", sid)
+        for sid in all_symptoms
     ]
 
-    # ---------- YAML ENGINE FIRST ----------
     risk_map = compute_risk_scores_from_symptoms(all_symptoms)
+
     best_score = 0.0
     best_label = "Unknown"
     cancer_type = "Unknown"
@@ -237,7 +240,7 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
             cancer_type = cid
             matched_for_best = info.get("matched", [])
 
-    # ---------- MODEL FALLBACK ----------
+    # fallback to ML
     if best_score <= 0:
         try:
             features = list(scoring.get("scores", {}).values())
@@ -256,35 +259,51 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
                 cancer_type = m_cancer or cancer_type
                 matched_for_best = all_symptoms
                 used_engine = "model"
-        except Exception:
+        except:
             pass
 
-    # ---------- GUARANTEE TYPE ----------
-    if isinstance(cancer_type, str):
-        cancer_type = cancer_type.replace("_", " ").title()
-    else:
-        cancer_type = "Unknown"
+    # ---------------- FORMAT DISPLAY ----------------
 
-    # ---------- FORMAT SCORE ----------
-    if 0 <= best_score <= 1:
-        risk_percent = round(best_score * 100, 1)
-    else:
-        risk_percent = round(best_score, 1)
+    cancer_type = cancer_type.replace("_", " ").title() if isinstance(cancer_type, str) else "Unknown"
+    risk_percent = round(best_score * 100, 1) if 0 <= best_score <= 1 else round(best_score, 1)
+    symptoms_str = ", ".join(readable_names)
 
-    # ---------- BUILD FINAL MESSAGE ----------
-    final_message = (
-        f"Symptoms detected: {', '.join(readable_names)}. "
-        f"Estimated cancer type: {cancer_type}. "
-        f"Risk level: {best_label} ({risk_percent}%). "
-        "Please consult a qualified healthcare professional."
-    )
+    STRONG_THRESHOLD = 0.45
+    WEAK_THRESHOLD = 0.20
+
+    if best_score <= WEAK_THRESHOLD:
+        final_message = (
+            f"You reported: {symptoms_str}.\n\n"
+            "These symptoms do **not clearly point to cancer** based on current information.\n\n"
+            "They may also be related to infections, inflammation, or non-cancer conditions.\n\n"
+            "If symptoms persist, worsen, or cause concern, please consult a healthcare professional."
+        )
+
+    elif best_score < STRONG_THRESHOLD:
+        final_message = (
+            f"Based on the symptoms you provided ({symptoms_str}), "
+            "there is **insufficient evidence for a reliable cancer conclusion**.\n\n"
+            f"This pattern shows a low association with {cancer_type}.\n\n"
+            "For accurate diagnosis, medical testing is required.\n\n"
+            "Please seek medical advice."
+        )
+
+    else:
+        final_message = (
+            f"Based on the symptoms you provided ({symptoms_str}), "
+            f"there is a possible association with **{cancer_type}**.\n\n"
+            f"Estimated risk level: **{best_label} ({risk_percent}%)**.\n\n"
+            "This is NOT a diagnosis. Only medical evaluation and laboratory tests can confirm disease.\n\n"
+            "Please consult a healthcare professional as soon as possible."
+        )
+
+    # ---------------- SAVE RESULTS ----------------
 
     bot_msg_id = await run_in_threadpool(_save_bot_message, final_message)
 
-    # ---------- SAVE PREDICTION ----------
     def _save_prediction():
-        d = db.collection("predictions").document()
-        d.set({
+        ref = db.collection("predictions").document()
+        ref.set({
             "userId": user_id,
             "sessionId": chat_id,
             "symptoms": all_symptoms,
@@ -295,12 +314,12 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
                 "risk_label": best_label,
                 "cancer_type": cancer_type,
                 "engine": used_engine,
-                "matched": matched_for_best
+                "matched": matched_for_best,
             },
             "scores": scoring.get("scores", {}),
             "createdAt": firestore.SERVER_TIMESTAMP
         })
-        return d.id
+        return ref.id
 
     pred_id = await run_in_threadpool(_save_prediction)
     await run_in_threadpool(_clear_state)
@@ -319,7 +338,6 @@ async def message_endpoint(request: Request, ok: bool = Depends(require_firebase
             "engine": used_engine
         }
     }
-
 # ---------------------------
 # History, reset, helpers
 # ---------------------------

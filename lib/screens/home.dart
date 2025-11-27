@@ -200,7 +200,7 @@ class HomePageContent extends StatelessWidget {
         title: SizedBox(
           height: 26,
           child: Marquee(
-            text: "AI-based cancer recurrence prediction ",
+            text: "AI-based cancer recurrence prediction. ",
             style: const TextStyle(
                 color: Colors.teal, fontWeight: FontWeight.bold),
           ),
