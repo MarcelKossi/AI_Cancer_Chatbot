@@ -184,23 +184,26 @@ class _ActivityScreenState extends State<ActivityScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(children: [
 
-          // ✅ FIXED DROPDOWN TYPING
           DropdownButtonFormField<String>(
             value: selectedActivity,
             items: activities
-                .map(
-                  (String a) => DropdownMenuItem<String>(
-                value: a,
-                child: Text(a),
-              ),
-            )
+                .map((String a) =>
+                DropdownMenuItem<String>(value: a, child: Text(a)))
                 .toList(),
             onChanged: isTracking
                 ? null
-                : (String? v) {
-              setState(() => selectedActivity = v!);
-            },
+                : (String? v) => setState(() => selectedActivity = v!),
             decoration: _input("Activity"),
+          ),
+
+          const SizedBox(height: 10),
+
+          // ✅ WEIGHT FIELD RESTORED
+          TextField(
+            controller: weightController,
+            enabled: !isTracking,
+            keyboardType: TextInputType.number,
+            decoration: _input("Weight (kg)"),
           ),
 
           const SizedBox(height: 10),
