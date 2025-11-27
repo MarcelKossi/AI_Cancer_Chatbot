@@ -15,8 +15,7 @@ class ActivityScreen extends StatefulWidget {
   State<ActivityScreen> createState() => _ActivityScreenState();
 }
 
-class _ActivityScreenState extends State<ActivityScreen>
-    with WidgetsBindingObserver {
+class _ActivityScreenState extends State<ActivityScreen> {
 
   final TextEditingController weightController = TextEditingController();
   final TextEditingController heightController = TextEditingController();
@@ -39,11 +38,7 @@ class _ActivityScreenState extends State<ActivityScreen>
 
   Map<String, dynamic>? analysisData;
 
-  final List<String> activities = [
-    "Walking",
-    "Running",
-    "Gym Workout",
-  ];
+  final List<String> activities = ["Walking", "Running", "Gym Workout"];
 
   final Map<String, double> metValues = {
     "Walking": 3.8,
@@ -51,13 +46,13 @@ class _ActivityScreenState extends State<ActivityScreen>
     "Gym Workout": 7.0,
   };
 
-  //──────────────── PERMISSION ────────────────
+  //──────────── PERMISSION ────────────
   Future<bool> _requestPermission() async {
     final status = await Permission.activityRecognition.request();
     return status.isGranted;
   }
 
-  //──────────────── START ────────────────
+  //──────────── START ────────────
   Future<void> _startTracking() async {
     if (weightController.text.isEmpty) {
       _showSnack("Enter weight");
@@ -69,7 +64,6 @@ class _ActivityScreenState extends State<ActivityScreen>
       return;
     }
 
-    // Prevent screen sleep
     await WakelockPlus.enable();
 
     startTime = DateTime.now();
@@ -77,8 +71,8 @@ class _ActivityScreenState extends State<ActivityScreen>
     stepsStart = -1;
     stepsEnd = 0;
     motionScore = 0;
-    analysisData = null;
     stepSupported = true;
+    analysisData = null;
 
     // STEP SENSOR
     stepSub = Pedometer.stepCountStream.listen(
@@ -86,18 +80,17 @@ class _ActivityScreenState extends State<ActivityScreen>
         if (stepsStart == -1) stepsStart = event.steps;
         stepsEnd = event.steps;
       },
-      onError: (e) {
-        stepSupported = false;
-      },
+      onError: (_) => stepSupported = false,
     );
 
-    // MOTION
+    // ACCELEROMETER
     accelSub = accelerometerEvents.listen((event) {
-      final m = sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
-      motionScore += m;
+      motionScore += sqrt(event.x * event.x +
+          event.y * event.y +
+          event.z * event.z);
     });
 
-    // UI TIMER
+    // TIMER
     uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       setState(() => elapsedSeconds++);
     });
@@ -105,81 +98,65 @@ class _ActivityScreenState extends State<ActivityScreen>
     setState(() => isTracking = true);
   }
 
-  //──────────────── STOP ────────────────
+  //──────────── STOP ────────────
   void _stopTracking() {
     accelSub?.cancel();
     stepSub?.cancel();
     uiTimer?.cancel();
-
-    // Allow screen sleep
     WakelockPlus.disable();
 
-    final int duration = elapsedSeconds;
     final steps = stepsEnd - (stepsStart < 0 ? stepsEnd : stepsStart);
 
-    // Auto analyze for walking/running
     if (selectedActivity != "Gym Workout") {
-      _analyze(duration, steps);
+      _analyze(elapsedSeconds, steps);
     }
 
     setState(() => isTracking = false);
   }
 
-  //──────────────── ANALYSIS ────────────────
+  //──────────── ANALYSIS ────────────
   void _analyze(int seconds, int steps) {
     if (seconds < 10) {
       _showSnack("Track at least 10 seconds");
       return;
     }
 
-    double weight = double.parse(weightController.text);
-    double? height = double.tryParse(heightController.text);
+    final weight = double.parse(weightController.text);
+    final height = double.tryParse(heightController.text);
 
-    double met = metValues[selectedActivity] ?? 4;
-    double minutes = seconds / 60;
-    double calories = (met * 3.5 * weight / 200) * minutes;
+    final met = metValues[selectedActivity] ?? 4;
+    final calories = (met * 3.5 * weight / 200) * (seconds / 60);
 
     double? bmi;
     if (height != null && height > 0) {
       bmi = weight / pow(height / 100, 2);
     }
 
-    _save(selectedActivity, calories, seconds, bmi, steps);
-
-    setState(() {
-      analysisData = {
-        "Activity": selectedActivity,
-        "Time": _formatTime(seconds),
-        "Steps": stepSupported ? steps : "Not supported",
-        "Calories": "${calories.toStringAsFixed(2)} kcal",
-        "BMI": bmi?.toStringAsFixed(1) ?? "N/A"
-      };
-    });
-  }
-
-  //──────────────── SAVE ────────────────
-  void _save(String activity, double calories, int seconds,
-      double? bmi, int steps) {
     Hive.box("activity_reports").add({
-      "activity": activity,
+      "activity": selectedActivity,
       "calories": calories,
       "seconds": seconds,
       "steps": steps,
       "bmi": bmi,
       "time": DateTime.now().toIso8601String()
     });
+
+    setState(() {
+      analysisData = {
+        "Activity": selectedActivity,
+        "Duration": _formatTime(seconds),
+        "Steps": stepSupported ? steps : "Not supported",
+        "Calories": "${calories.toStringAsFixed(2)} kcal",
+        "BMI": bmi?.toStringAsFixed(1) ?? "N/A",
+      };
+    });
   }
 
-  String _formatTime(int s) {
-    int m = s ~/ 60;
-    int sec = s % 60;
-    return "${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}";
-  }
+  String _formatTime(int s) =>
+      "${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}";
 
-  void _showSnack(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
-  }
+  void _showSnack(String msg) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
   InputDecoration _input(String label) => InputDecoration(
     labelText: label,
@@ -197,31 +174,33 @@ class _ActivityScreenState extends State<ActivityScreen>
     super.dispose();
   }
 
-  //──────────────── UI ────────────────
+  //──────────── UI ────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Activity Tracker"), backgroundColor: Colors.teal),
+      appBar:
+      AppBar(title: const Text("Activity Tracker"), backgroundColor: Colors.teal),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
 
-          DropdownButtonFormField(
+          // ✅ FIXED DROPDOWN TYPING
+          DropdownButtonFormField<String>(
             value: selectedActivity,
             items: activities
-                .map((a) => DropdownMenuItem(value: a, child: Text(a)))
+                .map(
+                  (String a) => DropdownMenuItem<String>(
+                value: a,
+                child: Text(a),
+              ),
+            )
                 .toList(),
-            onChanged: isTracking ? null : (v) => setState(() => selectedActivity = v!),
+            onChanged: isTracking
+                ? null
+                : (String? v) {
+              setState(() => selectedActivity = v!);
+            },
             decoration: _input("Activity"),
-          ),
-
-          const SizedBox(height: 10),
-
-          TextField(
-            controller: weightController,
-            enabled: !isTracking,
-            keyboardType: TextInputType.number,
-            decoration: _input("Weight (kg)"),
           ),
 
           const SizedBox(height: 10),
@@ -235,10 +214,8 @@ class _ActivityScreenState extends State<ActivityScreen>
 
           const SizedBox(height: 20),
 
-          Text(
-            _formatTime(elapsedSeconds),
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-          ),
+          Text(_formatTime(elapsedSeconds),
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
 
           const SizedBox(height: 16),
 
@@ -255,8 +232,11 @@ class _ActivityScreenState extends State<ActivityScreen>
 
           if (selectedActivity == "Gym Workout" && !isTracking)
             ElevatedButton(
-              onPressed: () => _analyze(elapsedSeconds,
-                  stepsEnd - (stepsStart < 0 ? stepsEnd : stepsStart)),
+              onPressed: () {
+                final steps = stepsEnd -
+                    (stepsStart < 0 ? stepsEnd : stepsStart);
+                _analyze(elapsedSeconds, steps);
+              },
               child: const Text("ANALYZE GYM SESSION"),
             ),
 
@@ -264,7 +244,8 @@ class _ActivityScreenState extends State<ActivityScreen>
 
           if (analysisData != null)
             ...analysisData!.entries.map((e) => ListTile(
-              title: Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(e.key,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(e.value.toString()),
             )),
         ]),
