@@ -53,7 +53,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       stepsEnd = event.steps;
     });
 
-    accelSub = accelerometerEventStream().listen((event) {
+    accelSub = accelerometerEvents.listen((event) {
       final magnitude = sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
       motionScore += magnitude;
     });
