@@ -59,6 +59,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
           ChatInput(
             onSend: _handleSend,
+            onSendFile: _handleSendFile,
+            onSendAudio: _handleSendAudio,
           ),
         ],
       ),
@@ -82,6 +84,48 @@ class _ChatScreenState extends State<ChatScreen> {
       // Do NOT save AI message here — backend already does it
     } catch (e) {
       debugPrint('❌ Error contacting backend: $e');
+    }
+  }
+
+  Future<void> _handleSendFile(dynamic file, String mime) async {
+    // file will be a dart:io File from ChatInput
+    try {
+      if (file == null) return;
+      // Save a simple placeholder message for the user indicating upload started
+      final placeholder = MessageModel(
+        id: DateTime.now().toIso8601String(),
+        content: '[Image attachment] Uploading...',
+        isUser: true,
+        timestamp: DateTime.now(),
+      );
+      await _chatService.sendMessage(widget.chatId, placeholder);
+
+      final aiReply = await _aiService.sendFile(widget.chatId, file, mime);
+      debugPrint('🔥 Backend replied to image: $aiReply');
+    } catch (e) {
+      debugPrint('❌ Error uploading file: $e');
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Failed to upload image')));
+    }
+  }
+
+  Future<void> _handleSendAudio(dynamic file, String mime) async {
+    try {
+      if (file == null) return;
+      final placeholder = MessageModel(
+        id: DateTime.now().toIso8601String(),
+        content: '[Voice note] Uploading...',
+        isUser: true,
+        timestamp: DateTime.now(),
+      );
+      await _chatService.sendMessage(widget.chatId, placeholder);
+
+      final aiReply = await _aiService.sendAudio(widget.chatId, file, mime);
+      debugPrint('🔥 Backend replied to audio: $aiReply');
+    } catch (e) {
+      debugPrint('❌ Error uploading audio: $e');
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Failed to upload audio')));
     }
   }
 }

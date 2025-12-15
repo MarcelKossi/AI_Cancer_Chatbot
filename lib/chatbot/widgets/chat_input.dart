@@ -1,15 +1,23 @@
 // lib/chatbot/widgets/chat_input.dart
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 
 typedef SendCallback = Future<void> Function(String text);
+typedef SendFileCallback = Future<void> Function(File file, String mimeType);
 
 class ChatInput extends StatefulWidget {
   final SendCallback onSend;
+  final SendFileCallback? onSendFile;
+  final SendFileCallback? onSendAudio;
   final String? backendBaseUrl;
 
   const ChatInput({
     Key? key,
     required this.onSend,
+    this.onSendFile,
+    this.onSendAudio,
     this.backendBaseUrl,
   }) : super(key: key);
 
@@ -42,6 +50,45 @@ class _ChatInputState extends State<ChatInput> {
     }
   }
 
+  Future<void> _pickImage() async {
+    if (widget.onSendFile == null) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final path = result.files.single.path;
+      if (path == null) return;
+      final file = File(path);
+      final ext = result.files.single.extension ?? '';
+      final mime = 'image/${ext.isNotEmpty ? ext : 'jpeg'}';
+      await widget.onSendFile!(file, mime);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> _pickAudio() async {
+    if (widget.onSendAudio == null) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final path = result.files.single.path;
+      if (path == null) return;
+      final file = File(path);
+      final ext = result.files.single.extension ?? '';
+      final mime = 'audio/${ext.isNotEmpty ? ext : 'mpeg'}';
+      await widget.onSendAudio!(file, mime);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -50,6 +97,16 @@ class _ChatInputState extends State<ChatInput> {
         color: Colors.white,
         child: Row(
           children: [
+            IconButton(
+              tooltip: 'Attach image',
+              onPressed: _pickImage,
+              icon: const Icon(Icons.photo, color: Colors.teal),
+            ),
+            IconButton(
+              tooltip: 'Attach voice note',
+              onPressed: _pickAudio,
+              icon: const Icon(Icons.mic, color: Colors.teal),
+            ),
             Expanded(
               child: TextField(
                 controller: _controller,
@@ -58,7 +115,7 @@ class _ChatInputState extends State<ChatInput> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
                   contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   hintText: 'Type a message...',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(30),
@@ -83,13 +140,13 @@ class _ChatInputState extends State<ChatInput> {
                 ),
                 child: _sending
                     ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(Colors.white),
-                  ),
-                )
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation(Colors.white),
+                        ),
+                      )
                     : const Icon(Icons.send, color: Colors.white, size: 18),
               ),
             ),
