@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter_sound_record/flutter_sound_record.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 typedef SendCallback = Future<void> Function(String text);
 typedef SendFileCallback = Future<void> Function(File file, String mimeType);
@@ -26,11 +29,16 @@ class ChatInput extends StatefulWidget {
 
 class _ChatInputState extends State<ChatInput> {
   final TextEditingController _controller = TextEditingController();
+  final FlutterSoundRecord _recorder = FlutterSoundRecord();
+
   bool _sending = false;
+  bool _recording = false;
+  String? _recordPath;
 
   @override
   void dispose() {
     _controller.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -98,6 +106,39 @@ class _ChatInputState extends State<ChatInput> {
     );
   }
 
+  // ================= AUDIO RECORD =================
+  Future<void> _toggleRecording() async {
+    if (widget.onSendAudio == null) return;
+
+    if (_recording) {
+      await _recorder.stop();
+      setState(() => _recording = false);
+
+      if (_recordPath != null) {
+        await widget.onSendAudio!(
+          File(_recordPath!),
+          'audio/wav',
+        );
+      }
+      return;
+    }
+
+    final mic = await Permission.microphone.request();
+    if (!mic.isGranted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Microphone permission denied')),
+      );
+      return;
+    }
+
+    final dir = await getTemporaryDirectory();
+    _recordPath =
+    '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
+
+    await _recorder.start(path: _recordPath!);
+    setState(() => _recording = true);
+  }
+
   // ================= AUDIO FILE =================
   Future<void> _pickAudioFile() async {
     if (widget.onSendAudio == null) return;
@@ -134,19 +175,26 @@ class _ChatInputState extends State<ChatInput> {
             ),
 
             IconButton(
+              tooltip: _recording ? 'Stop recording' : 'Record voice',
+              icon: Icon(
+                _recording ? Icons.stop : Icons.mic,
+                color: _recording ? Colors.red : Colors.teal,
+              ),
+              onPressed: _toggleRecording,
+            ),
+
+            IconButton(
               tooltip: 'Upload audio file',
-              icon: const Icon(Icons.mic, color: Colors.teal),
+              icon: const Icon(Icons.attach_file, color: Colors.teal),
               onPressed: _pickAudioFile,
             ),
 
             Expanded(
               child: TextField(
                 controller: _controller,
-                minLines: 1,
-                maxLines: 6,
-                textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
-                  hintText: 'Type a message...',
+                  hintText:
+                  _recording ? 'Recording voice…' : 'Type a message…',
                   filled: true,
                   fillColor: Colors.grey.shade100,
                   border: OutlineInputBorder(
@@ -159,7 +207,7 @@ class _ChatInputState extends State<ChatInput> {
                   ),
                 ),
                 onSubmitted: (_) {
-                  if (!_sending) _sendText();
+                  if (!_sending && !_recording) _sendText();
                 },
               ),
             ),
@@ -167,11 +215,13 @@ class _ChatInputState extends State<ChatInput> {
             const SizedBox(width: 8),
 
             GestureDetector(
-              onTap: _sending ? null : _sendText,
+              onTap: _sending || _recording ? null : _sendText,
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: _sending ? Colors.grey : Colors.teal,
+                  color: _sending || _recording
+                      ? Colors.grey
+                      : Colors.teal,
                   shape: BoxShape.circle,
                 ),
                 child: _sending
