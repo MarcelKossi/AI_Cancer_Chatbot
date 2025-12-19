@@ -54,10 +54,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// PICK → CROP → SAVE LOCALLY
   Future<void> _pickAndCropProfileImage({required ImageSource source}) async {
-    // ✅ Ask permission if gallery
+    // Request permission for gallery
     if (source == ImageSource.gallery) {
       final status = await Permission.photos.request();
       if (!status.isGranted) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Gallery permission denied")),
         );
@@ -104,6 +105,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() {
       _localProfileImage = savedImage;
     });
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Profile picture updated")),
+    );
   }
 
   /// REMOVE PROFILE IMAGE
@@ -121,6 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _localProfileImage = null;
     });
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("Profile picture removed")),
     );
@@ -141,10 +148,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await _user?.updateDisplayName(name);
       await _reloadUser();
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Profile updated successfully.")),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Failed to update profile: $e")),
       );
@@ -157,10 +166,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _loading = true);
     try {
       await _user?.sendEmailVerification();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Verification email sent.")),
       );
     } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Failed to send verification email.")),
       );
@@ -231,7 +242,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: const Text("Take photo"),
                           onTap: () {
                             Navigator.pop(context);
-                            _pickAndCropProfileImage(source: ImageSource.camera);
+                            _pickAndCropProfileImage(
+                                source: ImageSource.camera);
                           },
                         ),
                         ListTile(
@@ -239,9 +251,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: const Text("Choose from gallery"),
                           onTap: () {
                             Navigator.pop(context);
-                            _pickAndCropProfileImage(source: ImageSource.gallery);
+                            _pickAndCropProfileImage(
+                                source: ImageSource.gallery);
                           },
                         ),
+                        if (_localProfileImage != null)
+                          ListTile(
+                            leading: const Icon(Icons.delete,
+                                color: Colors.redAccent),
+                            title: const Text("Remove profile picture"),
+                            onTap: () {
+                              Navigator.pop(context);
+                              _removeProfileImage();
+                            },
+                          ),
                         ListTile(
                           leading: const Icon(Icons.close),
                           title: const Text("Cancel"),
