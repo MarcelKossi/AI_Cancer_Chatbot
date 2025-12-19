@@ -2,10 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -52,35 +53,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   /// PICK → CROP → SAVE LOCALLY
-  Future<void> _pickAndCropProfileImage() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
+  Future<void> _pickAndCropProfileImage({required ImageSource source}) async {
+    // ✅ Ask permission if gallery
+    if (source == ImageSource.gallery) {
+      final status = await Permission.photos.request();
+      if (!status.isGranted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Gallery permission denied")),
+        );
+        return;
+      }
+    }
+
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: source,
+      imageQuality: 90,
     );
 
-    if (result == null || result.files.single.path == null) return;
+    if (picked == null) return;
 
     final cropped = await ImageCropper().cropImage(
-      sourcePath: result.files.single.path!,
+      sourcePath: picked.path,
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Profile Picture',
           toolbarColor: Colors.teal,
           toolbarWidgetColor: Colors.white,
-
-          // ✅ THIS FIXES THE ISSUE
-          statusBarColor: Colors.teal,
-          activeControlsWidgetColor: Colors.white,
-
-          // Force square
           lockAspectRatio: true,
           initAspectRatio: CropAspectRatioPreset.square,
-
-          // Clean UI
           hideBottomControls: true,
           showCropGrid: true,
         ),
-
         IOSUiSettings(
           title: 'Crop Profile Picture',
           aspectRatioLockEnabled: true,
@@ -100,10 +104,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() {
       _localProfileImage = savedImage;
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Profile picture updated")),
-    );
   }
 
   /// REMOVE PROFILE IMAGE
@@ -227,23 +227,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.photo_camera),
-                          title: const Text("Change profile picture"),
+                          leading: const Icon(Icons.camera_alt),
+                          title: const Text("Take photo"),
                           onTap: () {
                             Navigator.pop(context);
-                            _pickAndCropProfileImage();
+                            _pickAndCropProfileImage(source: ImageSource.camera);
                           },
                         ),
-                        if (_localProfileImage != null)
-                          ListTile(
-                            leading: const Icon(Icons.delete,
-                                color: Colors.redAccent),
-                            title: const Text("Remove profile picture"),
-                            onTap: () {
-                              Navigator.pop(context);
-                              _removeProfileImage();
-                            },
-                          ),
+                        ListTile(
+                          leading: const Icon(Icons.photo),
+                          title: const Text("Choose from gallery"),
+                          onTap: () {
+                            Navigator.pop(context);
+                            _pickAndCropProfileImage(source: ImageSource.gallery);
+                          },
+                        ),
                         ListTile(
                           leading: const Icon(Icons.close),
                           title: const Text("Cancel"),
