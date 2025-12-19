@@ -2,7 +2,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 typedef SendCallback = Future<void> Function(String text);
 typedef SendFileCallback = Future<void> Function(File file, String mimeType);
@@ -35,60 +37,146 @@ class _ChatInputState extends State<ChatInput> {
     super.dispose();
   }
 
+  // ================= TEXT =================
   Future<void> _handleSendPressed() async {
     final txt = _controller.text.trim();
     if (txt.isEmpty) return;
+
     setState(() => _sending = true);
     try {
       await widget.onSend(txt);
       _controller.clear();
-    } catch (e) {
-      // bubble up error via ScaffoldMessenger where used
-      rethrow;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  Future<void> _pickImage() async {
+  // ================= IMAGE =================
+  Future<void> _sendImage(ImageSource source) async {
     if (widget.onSendFile == null) return;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final path = result.files.single.path;
-      if (path == null) return;
-      final file = File(path);
-      final ext = result.files.single.extension ?? '';
-      final mime = 'image/${ext.isNotEmpty ? ext : 'jpeg'}';
-      await widget.onSendFile!(file, mime);
-    } catch (e) {
-      rethrow;
+
+    if (source == ImageSource.gallery) {
+      final status = await Permission.photos.request();
+      if (!status.isGranted) return;
     }
+
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: source,
+      imageQuality: 85,
+    );
+
+    if (picked == null) return;
+
+    final file = File(picked.path);
+    await widget.onSendFile!(file, 'image/jpeg');
   }
 
-  Future<void> _pickAudio() async {
+  void _showImageOptions() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text("Take photo"),
+              onTap: () {
+                Navigator.pop(context);
+                _sendImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo),
+              title: const Text("Choose from gallery"),
+              onTap: () {
+                Navigator.pop(context);
+                _sendImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text("Cancel"),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ================= AUDIO =================
+  Future<void> _pickAudioFile() async {
     if (widget.onSendAudio == null) return;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
-        allowMultiple: false,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final path = result.files.single.path;
-      if (path == null) return;
-      final file = File(path);
-      final ext = result.files.single.extension ?? '';
-      final mime = 'audio/${ext.isNotEmpty ? ext : 'mpeg'}';
-      await widget.onSendAudio!(file, mime);
-    } catch (e) {
-      rethrow;
-    }
+
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
+      allowMultiple: false,
+    );
+
+    if (result == null || result.files.single.path == null) return;
+
+    final file = File(result.files.single.path!);
+    final ext = result.files.single.extension ?? 'm4a';
+
+    await widget.onSendAudio!(file, 'audio/$ext');
   }
 
+  Future<void> _recordAudio() async {
+    if (widget.onSendAudio == null) return;
+
+    final micStatus = await Permission.microphone.request();
+    if (!micStatus.isGranted) return;
+
+    // 👉 Placeholder: hook your recorder here later
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Audio recording not yet implemented")),
+    );
+  }
+
+  void _showAudioOptions() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.mic),
+              title: const Text("Record voice"),
+              onTap: () {
+                Navigator.pop(context);
+                _recordAudio();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.upload_file),
+              title: const Text("Upload audio file"),
+              onTap: () {
+                Navigator.pop(context);
+                _pickAudioFile();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text("Cancel"),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ================= UI =================
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -98,13 +186,13 @@ class _ChatInputState extends State<ChatInput> {
         child: Row(
           children: [
             IconButton(
-              tooltip: 'Attach image',
-              onPressed: _pickImage,
+              tooltip: 'Image',
+              onPressed: _showImageOptions,
               icon: const Icon(Icons.photo, color: Colors.teal),
             ),
             IconButton(
-              tooltip: 'Attach voice note',
-              onPressed: _pickAudio,
+              tooltip: 'Voice',
+              onPressed: _showAudioOptions,
               icon: const Icon(Icons.mic, color: Colors.teal),
             ),
             Expanded(
@@ -114,8 +202,8 @@ class _ChatInputState extends State<ChatInput> {
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 12),
                   hintText: 'Type a message...',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(30),
@@ -140,14 +228,16 @@ class _ChatInputState extends State<ChatInput> {
                 ),
                 child: _sending
                     ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation(Colors.white),
-                        ),
-                      )
-                    : const Icon(Icons.send, color: Colors.white, size: 18),
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor:
+                    AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+                    : const Icon(Icons.send,
+                    color: Colors.white, size: 18),
               ),
             ),
           ],
