@@ -2,11 +2,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:record/record.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 typedef SendCallback = Future<void> Function(String text);
 typedef SendFileCallback = Future<void> Function(File file, String mimeType);
@@ -17,11 +16,11 @@ class ChatInput extends StatefulWidget {
   final SendFileCallback? onSendAudio;
 
   const ChatInput({
-    super.key,
+    Key? key,
     required this.onSend,
     this.onSendFile,
     this.onSendAudio,
-  });
+  }) : super(key: key);
 
   @override
   State<ChatInput> createState() => _ChatInputState();
@@ -29,10 +28,10 @@ class ChatInput extends StatefulWidget {
 
 class _ChatInputState extends State<ChatInput> {
   final TextEditingController _controller = TextEditingController();
-  final AudioRecorder _recorder = AudioRecorder();
+  final Record _recorder = Record();
 
   bool _sending = false;
-  bool _isRecording = false;
+  bool _recording = false;
 
   @override
   void dispose() {
@@ -56,152 +55,53 @@ class _ChatInputState extends State<ChatInput> {
   }
 
   // ================= IMAGE =================
-  Future<void> _sendImage(ImageSource source) async {
+  Future<void> _pickImage() async {
     if (widget.onSendFile == null) return;
-
-    if (source == ImageSource.gallery) {
-      final status = await Permission.photos.request();
-      if (!status.isGranted) return;
-    }
 
     final picker = ImagePicker();
     final picked = await picker.pickImage(
-      source: source,
+      source: ImageSource.gallery,
       imageQuality: 85,
     );
 
     if (picked == null) return;
 
-    await widget.onSendFile!(
-      File(picked.path),
-      'image/jpeg',
-    );
-  }
-
-  void _showImageOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text("Take photo"),
-              onTap: () {
-                Navigator.pop(context);
-                _sendImage(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo),
-              title: const Text("Choose from gallery"),
-              onTap: () {
-                Navigator.pop(context);
-                _sendImage(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.close),
-              title: const Text("Cancel"),
-              onTap: () => Navigator.pop(context),
-            ),
-          ],
-        ),
-      ),
-    );
+    final file = File(picked.path);
+    await widget.onSendFile!(file, 'image/jpeg');
   }
 
   // ================= AUDIO =================
-  Future<void> _startRecording() async {
+  Future<void> _toggleRecording() async {
     if (widget.onSendAudio == null) return;
 
-    final mic = await Permission.microphone.request();
-    if (!mic.isGranted) return;
+    if (_recording) {
+      final path = await _recorder.stop();
+      setState(() => _recording = false);
 
-    final dir = await getApplicationDocumentsDirectory();
-    final path =
-        '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      if (path != null) {
+        await widget.onSendAudio!(File(path), 'audio/aac');
+      }
+    } else {
+      if (!await _recorder.hasPermission()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Microphone permission denied")),
+        );
+        return;
+      }
 
-    await _recorder.start(
-      const RecordConfig(
+      final dir = await getTemporaryDirectory();
+      final filePath =
+          '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.aac';
+
+      await _recorder.start(
+        path: filePath,
         encoder: AudioEncoder.aacLc,
         bitRate: 128000,
-        sampleRate: 44100,
-      ),
-      path: path,
-    );
+        samplingRate: 44100,
+      );
 
-    setState(() => _isRecording = true);
-  }
-
-  Future<void> _stopRecording() async {
-    final path = await _recorder.stop();
-    setState(() => _isRecording = false);
-
-    if (path == null || widget.onSendAudio == null) return;
-
-    await widget.onSendAudio!(
-      File(path),
-      'audio/m4a',
-    );
-  }
-
-  Future<void> _pickAudioFile() async {
-    if (widget.onSendAudio == null) return;
-
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
-    );
-
-    if (result == null || result.files.single.path == null) return;
-
-    final file = File(result.files.single.path!);
-    final ext = result.files.single.extension ?? 'm4a';
-
-    await widget.onSendAudio!(file, 'audio/$ext');
-  }
-
-  void _showAudioOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading:
-              Icon(_isRecording ? Icons.stop : Icons.mic, color: Colors.teal),
-              title: Text(_isRecording ? "Stop recording" : "Record voice"),
-              onTap: () {
-                Navigator.pop(context);
-                _isRecording ? _stopRecording() : _startRecording();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.upload_file),
-              title: const Text("Upload audio file"),
-              onTap: () {
-                Navigator.pop(context);
-                _pickAudioFile();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.close),
-              title: const Text("Cancel"),
-              onTap: () => Navigator.pop(context),
-            ),
-          ],
-        ),
-      ),
-    );
+      setState(() => _recording = true);
+    }
   }
 
   // ================= UI =================
@@ -214,46 +114,60 @@ class _ChatInputState extends State<ChatInput> {
         child: Row(
           children: [
             IconButton(
-              tooltip: 'Image',
-              onPressed: _showImageOptions,
+              tooltip: 'Attach image',
+              onPressed: _pickImage,
               icon: const Icon(Icons.photo, color: Colors.teal),
             ),
+
             IconButton(
-              tooltip: 'Voice',
-              onPressed: _showAudioOptions,
+              tooltip: _recording ? 'Stop recording' : 'Record voice',
+              onPressed: _toggleRecording,
               icon: Icon(
-                Icons.mic,
-                color: _isRecording ? Colors.red : Colors.teal,
+                _recording ? Icons.stop_circle : Icons.mic,
+                color: _recording ? Colors.redAccent : Colors.teal,
               ),
             ),
+
             Expanded(
               child: TextField(
                 controller: _controller,
                 minLines: 1,
                 maxLines: 6,
+                textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
-                  hintText:
-                  _isRecording ? 'Recording…' : 'Type a message...',
+                  hintText: _recording
+                      ? 'Recording voice...'
+                      : 'Type a message...',
                   filled: true,
                   fillColor: Colors.grey.shade100,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(30),
                     borderSide: BorderSide.none,
                   ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
-                enabled: !_isRecording,
                 onSubmitted: (_) {
-                  if (!_sending) _handleSendPressed();
+                  if (!_sending && !_recording) {
+                    _handleSendPressed();
+                  }
                 },
               ),
             ),
+
             const SizedBox(width: 8),
+
             GestureDetector(
-              onTap: _sending || _isRecording ? null : _handleSendPressed,
+              onTap:
+              _sending || _recording ? null : _handleSendPressed,
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: _sending ? Colors.grey : Colors.teal,
+                  color: _sending || _recording
+                      ? Colors.grey
+                      : Colors.teal,
                   shape: BoxShape.circle,
                 ),
                 child: _sending
@@ -263,7 +177,7 @@ class _ChatInputState extends State<ChatInput> {
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor:
-                    AlwaysStoppedAnimation<Color>(Colors.white),
+                    AlwaysStoppedAnimation(Colors.white),
                   ),
                 )
                     : const Icon(Icons.send,
