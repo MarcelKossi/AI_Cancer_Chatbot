@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:record/record.dart';
+import 'package:path_provider/path_provider.dart';
 
 typedef SendCallback = Future<void> Function(String text);
 typedef SendFileCallback = Future<void> Function(File file, String mimeType);
@@ -13,15 +15,13 @@ class ChatInput extends StatefulWidget {
   final SendCallback onSend;
   final SendFileCallback? onSendFile;
   final SendFileCallback? onSendAudio;
-  final String? backendBaseUrl;
 
   const ChatInput({
-    Key? key,
+    super.key,
     required this.onSend,
     this.onSendFile,
     this.onSendAudio,
-    this.backendBaseUrl,
-  }) : super(key: key);
+  });
 
   @override
   State<ChatInput> createState() => _ChatInputState();
@@ -29,11 +29,15 @@ class ChatInput extends StatefulWidget {
 
 class _ChatInputState extends State<ChatInput> {
   final TextEditingController _controller = TextEditingController();
+  final AudioRecorder _recorder = AudioRecorder();
+
   bool _sending = false;
+  bool _isRecording = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -68,8 +72,10 @@ class _ChatInputState extends State<ChatInput> {
 
     if (picked == null) return;
 
-    final file = File(picked.path);
-    await widget.onSendFile!(file, 'image/jpeg');
+    await widget.onSendFile!(
+      File(picked.path),
+      'image/jpeg',
+    );
   }
 
   void _showImageOptions() {
@@ -110,13 +116,46 @@ class _ChatInputState extends State<ChatInput> {
   }
 
   // ================= AUDIO =================
+  Future<void> _startRecording() async {
+    if (widget.onSendAudio == null) return;
+
+    final mic = await Permission.microphone.request();
+    if (!mic.isGranted) return;
+
+    final dir = await getApplicationDocumentsDirectory();
+    final path =
+        '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+    await _recorder.start(
+      const RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        bitRate: 128000,
+        sampleRate: 44100,
+      ),
+      path: path,
+    );
+
+    setState(() => _isRecording = true);
+  }
+
+  Future<void> _stopRecording() async {
+    final path = await _recorder.stop();
+    setState(() => _isRecording = false);
+
+    if (path == null || widget.onSendAudio == null) return;
+
+    await widget.onSendAudio!(
+      File(path),
+      'audio/m4a',
+    );
+  }
+
   Future<void> _pickAudioFile() async {
     if (widget.onSendAudio == null) return;
 
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
-      allowMultiple: false,
     );
 
     if (result == null || result.files.single.path == null) return;
@@ -125,18 +164,6 @@ class _ChatInputState extends State<ChatInput> {
     final ext = result.files.single.extension ?? 'm4a';
 
     await widget.onSendAudio!(file, 'audio/$ext');
-  }
-
-  Future<void> _recordAudio() async {
-    if (widget.onSendAudio == null) return;
-
-    final micStatus = await Permission.microphone.request();
-    if (!micStatus.isGranted) return;
-
-    // 👉 Placeholder: hook your recorder here later
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Audio recording not yet implemented")),
-    );
   }
 
   void _showAudioOptions() {
@@ -150,11 +177,12 @@ class _ChatInputState extends State<ChatInput> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.mic),
-              title: const Text("Record voice"),
+              leading:
+              Icon(_isRecording ? Icons.stop : Icons.mic, color: Colors.teal),
+              title: Text(_isRecording ? "Stop recording" : "Record voice"),
               onTap: () {
                 Navigator.pop(context);
-                _recordAudio();
+                _isRecording ? _stopRecording() : _startRecording();
               },
             ),
             ListTile(
@@ -193,25 +221,27 @@ class _ChatInputState extends State<ChatInput> {
             IconButton(
               tooltip: 'Voice',
               onPressed: _showAudioOptions,
-              icon: const Icon(Icons.mic, color: Colors.teal),
+              icon: Icon(
+                Icons.mic,
+                color: _isRecording ? Colors.red : Colors.teal,
+              ),
             ),
             Expanded(
               child: TextField(
                 controller: _controller,
                 minLines: 1,
                 maxLines: 6,
-                textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
-                  hintText: 'Type a message...',
+                  hintText:
+                  _isRecording ? 'Recording…' : 'Type a message...',
+                  filled: true,
+                  fillColor: Colors.grey.shade100,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(30),
                     borderSide: BorderSide.none,
                   ),
-                  filled: true,
-                  fillColor: Colors.grey.shade100,
                 ),
+                enabled: !_isRecording,
                 onSubmitted: (_) {
                   if (!_sending) _handleSendPressed();
                 },
@@ -219,7 +249,7 @@ class _ChatInputState extends State<ChatInput> {
             ),
             const SizedBox(width: 8),
             GestureDetector(
-              onTap: _sending ? null : _handleSendPressed,
+              onTap: _sending || _isRecording ? null : _handleSendPressed,
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(

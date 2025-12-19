@@ -60,6 +60,7 @@ dependencies:
   path_provider: ^2.1.2
   image_cropper: ^9.0.0
   image_picker: ^1.1.2
+  record: ^5.0.4
 flutter:
   uses-material-design: true
 
