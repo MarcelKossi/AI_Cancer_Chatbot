@@ -1,5 +1,5 @@
-🧠 AI Cancer Chatbot — FastAPI Version
-📋 Description
+AI Cancer Chatbot — FastAPI Version
+# Description
 
 AI Cancer Chatbot is a simulated medical API built with FastAPI.
 It allows users to:
@@ -16,7 +16,7 @@ and ensure safety using CORS and modern password hashing practices.
 
 This project demonstrates a modular, production-ready API architecture that can easily evolve into a real medical AI assistant.
 
-🏗️ Project Architecture
+Project Architecture
 AI_Cancer_Chatbot/
 │
 ├── app/
