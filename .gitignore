@@ -1,0 +1,76 @@
+# --- Python / FastAPI ---
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Packaging / build outputs
+*.egg-info/
+dist/
+build/
+
+# Local databases
+*.db
+*.sqlite3
+
+# Env files (keep example)
+.env
+**/.env.*
+!**/.env.example
+
+# --- Secrets / keys (never commit) ---
+config/serviceAccountKey.json
+**/serviceAccountKey.json
+**/serviceAccountKey*.json
+!**/serviceAccountKey.example.json
+*firebase-adminsdk*.json
+**/*-firebase-adminsdk-*.json
+
+# --- Flutter / Dart ---
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub/
+
+# Flutter build outputs (root or nested)
+**/build/
+
+# Android (Gradle)
+**/.gradle/
+**/local.properties
+**/key.properties
+**/*.jks
+**/*.keystore
+
+# iOS / macOS
+**/Pods/
+**/.symlinks/
+**/Flutter/ephemeral/
+
+# Windows / Linux / macOS ephemeral
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+**/windows/flutter/ephemeral/
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# --- Logs / temp ---
+*.log
+hs_err_pid*.log
+*.tmp
+tmp/
